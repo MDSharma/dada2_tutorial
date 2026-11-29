@@ -1,0 +1,803 @@
+---
+title: "DNA and the questions it can answer: metabarcoding and metagenomics"
+author: "Dr. M.D. Sharma"
+date: today
+date-format: "DD MMM YYYY"
+
+# Execute code during rendering.
+execute:
+  eval: true
+  echo: true
+
+# Format as html and allow click to run buttons for students
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: false
+    code-tools: true
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## About this practical
+
+This Quarto tutorial guides you through an **end-to-end metabarcoding analysis** using the **DADA2 pipeline** on Illumina paired-end reads **already trimmed by cutadapt and with primers removed**. You will process **one barcode** (out of 16S, 18S, COI), perform **quality control**, **denoise to ASVs**, **merge**, **chimera removal**, **taxonomy**, then **visualize & export**.
+
+**References:** DADA2 tutorial & docs (read-first): <https://benjjneb.github.io/dada2/tutorial.html> and <https://benjjneb.github.io/dada2/>. Formatted training sets and guidance for taxonomy (Silva, PR2, MIDORI, etc.): <https://benjjneb.github.io/dada2/training.html>. 18S: PR2 database; COI: MIDORI2 (DADA2‑formatted);. *Links above provide downloads and usage notes.*
+
+### Before you start
+
+Upload the ZIP to your assigned Posit server using the Files pane (Upload). If it is not automatically extracted, ask a demonstrator to help unzip it. Open `BIO246X_Subsampled_Data/BIO246X.Qmd` and use Visual mode. Run each R chunk using its green run button, in order. You do not need to render the document. In the Files pane, navigate to the extracted folder and choose More > Set As Working Directory if the data path in Step 3 fails.
+
+The supplied HTML and RDS files are **legacy worked examples** from the original analysis, not regenerated outputs from this revised tutorial. If you encounter a problem, Step 14 includes a route to continue using the supplied raw RDS.
+
+### Part I: From DNA sequences to biodiversity
+
+### Starting point
+
+This workflow assumes that your sequencing data meets certain criteria:
+
+-   Samples have been demultiplexed, i.e. split into individual per-sample fastq files
+
+-   Non-biological nucleotides have been removed, e.g. primers, adapters, linkers, etc.
+
+-   As paired-end sequencing data, the forward and reverse fastq files contain reads in matched order.
+
+------------------------------------------------------------------------
+
+#### Step 1: Load Packages
+
+::: {.callout-note}
+
+**What:** Load R packages like `dada2`, `phyloseq`, and `tidyverse`.\
+**Why:** These packages provide specialized functions for sequence processing, visualization, and data handling.\
+**Key term:** *Package* = a collection of pre-written functions that make complex tasks easier.
+
+:::
+
+##### Step 1A: Check and install packages
+
+The required packages should already be available on the University Posit servers. The following chunk checks them and installs only those that are missing. If you are working on your own computer, installation may take a while. On a shared server, ask a demonstrator if installation fails; do not attempt a system-wide upgrade.
+
+```{r check_packages}
+cran_packages <- c("tidyverse", "tibble", "ggplot2")
+bioc_packages <- c("dada2", "phyloseq", "BiocParallel")
+missing_packages <- function(packages) {
+  packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+}
+
+missing_cran <- missing_packages(cran_packages)
+if (length(missing_cran)) {
+  install.packages(missing_cran, repos = "https://cloud.r-project.org")
+}
+
+missing_bioc <- missing_packages(bioc_packages)
+if (length(missing_bioc)) {
+  if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager", repos = "https://cloud.r-project.org")
+  }
+  # Use the Bioconductor release compatible with this version of R.
+  BiocManager::install(missing_bioc, ask = FALSE, update = FALSE)
+}
+
+still_missing <- missing_packages(c(cran_packages, bioc_packages))
+if (length(still_missing)) {
+  stop("Packages unavailable: ", paste(still_missing, collapse = ", "),
+       ". Ask a demonstrator before continuing.")
+}
+message("All required analysis packages are available.")
+```
+
+##### Step 1B: Load packages
+
+```{r libraries}
+library(dada2)
+library(phyloseq)
+library(tidyverse)
+packageVersion("dada2")
+packageVersion("phyloseq")
+set.seed(42)
+THREADS <- 2 # Shared Posit server: increase only if advised by a demonstrator
+```
+
+#### Step 2: Add Sample Information
+
+::: {.callout-note}
+
+**What:** Create a metadata table describing each sample (e.g., type, alias).\
+**Why:** Metadata links your sequence data to experimental context—essential for interpreting results later.\
+**Key term:** *Metadata* = “data about data,” such as sample origin or treatment.
+
+:::
+
+Now we will create a metadata table that will help remind us of the information associated with each sample. In this case, we are creating it manually so you get to learn how to do this manually. However, you could equally import this information from a table that you have created elsewhere for your own needs (process not shown here).
+
+```{r metadata}
+metadata <- tibble::tribble(
+  ~SampleID, ~Alias, ~Type,
+  "A1", "eDNA blank", "eDNA_blank",
+  "A2", "eMy1", "eDNA",
+  "A3", "eFB2", "eDNA",
+  "A4","plFB1C", "plankton",
+  "A5", "plMyl_1D_super", "plankton_supernatant",
+  "A6", "plMyl_1D_pellet", "plankton_pellet",
+  "POS","Positive","positive_control"
+) %>% mutate(SampleID = toupper(SampleID))
+
+# Convert to data.frame and set row names = SampleID
+metadata_df <- as.data.frame(metadata)
+rownames(metadata_df) <- metadata_df$SampleID
+
+```
+
+#### Step 3: Find Your Data Files
+
+::: {.callout-note}
+
+**What:** Point R to the folder containing FASTQ files and list them.\
+**Why:** Ensures all expected files are present before analysis starts.\
+**Key term:** *FASTQ* = a file format storing raw sequencing reads and their quality scores.
+
+:::
+
+Now, we will identify and define the following path variable so that it points to the directory in which all your FASTQ files are stored. Please edit the path variable as needed to point to your own data location. Then you should see a list of all the files within that directory. You are looking to confirm that all your FASTQ files are present before proceeding.
+
+In this example, we will use `./subsampled/16S` as the path of the folder where all of our 16S fastq files are.
+
+```{r set_path_to_data}
+# >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+path <- "./subsampled/16S"   # <--- Edit this if needed
+# <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
+
+# Stop execution of the code if the Directory does not exist.
+if (!dir.exists(path)) stop("Open the extracted practical folder and set it as your working directory.")
+
+# Show me a list of all the files within this directory.
+list.files(path)
+```
+
+#### Step 4: Read FASTQ Files
+
+::: {.callout-note}
+
+**What:** Load forward (R1) and reverse (R2) reads and extract sample names.\
+**Why:** Paired-end reads improve accuracy by sequencing both ends of the DNA fragment.\
+**Key term:** *Paired-end sequencing* = reading both ends of a DNA fragment for better assembly.
+
+:::
+
+If the packages loaded successfully loaded and all your files are listed above, you are ready to go through the DADA2 pipeline. Now The code will then read in all the R1 FASTQ files, identify their paired R2 files, and parse out the Sample ID and Marker information from the file names using a regular expression.
+
+Note here that we are only working with the 16S data. However, the way this code is written, would allow you to process data from multiple markers within the script.
+
+```{r extract_sample_names}
+# Forward and reverse fastq filenames have format: 11788_A1_16s_S194_R1.fastq.gz and 11788_A1_16s_S194_R2.fastq.gz
+fnFs <- sort(list.files(path, pattern="_R1.fastq.gz", full.names = TRUE))
+fnRs <- sort(list.files(path, pattern="_R2.fastq.gz", full.names = TRUE))
+# Extract sample names, assuming filenames have format: SAMPLENAME_XXX.fastq
+stopifnot(length(fnFs) > 0, length(fnFs) == length(fnRs),
+          identical(sub("_R1[.]fastq[.]gz$", "", basename(fnFs)),
+                    sub("_R2[.]fastq[.]gz$", "", basename(fnRs))))
+marker.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 3)
+sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 2)
+stopifnot(!anyDuplicated(sample.names), setequal(sample.names, metadata_df$SampleID))
+```
+
+#### Step 5: Check Read Quality
+
+::: {.callout-note}
+
+**What:** Plot quality profiles for a subset of reads.\
+**Why:** Low-quality bases can introduce errors; trimming improves downstream accuracy.\
+**Key term:** *Quality score (Q)* = a measure of confidence in each base call.
+
+:::
+
+We start by visualizing the quality profiles of the forward reads for 4 of our samples. Feel free to adjust the range from 1-7 to see the other samples as well.:
+
+```{r check_quality_profile}
+# ShortRead uses BiocParallel internally. Use serial processing for QC plots.
+quality_profile <- function(files) {
+  previous <- BiocParallel::bpparam()
+  on.exit(BiocParallel::register(previous), add = TRUE)
+  BiocParallel::register(BiocParallel::SerialParam())
+  plotQualityProfile(files)
+}
+print(quality_profile(fnFs[1:4]))
+```
+
+In gray-scale is a heat map of the frequency of each quality score at each base position. The mean quality score at each position is shown by the green line, and the quartiles of the quality score distribution by the orange lines. The red line shows the scaled proportion of reads that extend to at least that position (this is more useful for other sequencing technologies, as Illumina reads are typically all the same length, hence the flat red line).
+
+The forward reads seem to be of good quality. We will truncate the forward reads at position 250 - trimming the last few nucleotides that seem to have a lower quality.
+
+::: {.callout-tip}
+
+**Tip:** Think about why this matters for your data. A1 is the blank and A2 is an environmental sample. Why might they have fewer reads? Does fewer reads mean lower quality? Remember that the files have been subsampled, so their counts are not the original sequencing yields.
+
+:::
+
+Now we visualize the quality profile of the reverse reads:
+
+```{r paths}
+print(quality_profile(fnRs[1:4]))
+```
+
+The reverse reads are of a similar quality, especially at the end, which is common in Illumina sequencing. This isn’t too worrisome, as DADA2 incorporates quality information into its error model which makes the algorithm [robust to lower quality sequence](https://twitter.com/bejcal/status/771010634074820608), but trimming as the average qualities crash will improve the algorithm’s sensitivity to rare sequence variants. Based on these profiles, we will truncate the reverse reads at position 250 as well.
+
+Try adding `+ xlim(100, 280)` to the above code to visualise the tail of the reads better.
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+A1 is a negative control, so little or no target DNA is expected. A2 may have contained less recoverable DNA, or extraction or amplification may have been less efficient. The files are subsampled, so counts do not establish original yield. Read quantity and base-call quality are different: a small library can contain high-quality reads.
+
+:::
+
+#### Step 6: Filter and Trim Reads
+
+::: {.callout-note}
+
+**What:** Remove poor-quality reads and trim low-quality ends.\
+**Why:** Reduces noise and prevents false variants from entering the analysis.\
+**Key term:** *Expected errors (EE)* = predicted number of mistakes in a read.
+
+:::
+
+Let's tell R to create a new directory called `filtered` and then add each filtered file into that directory.
+
+```{r filter_params}
+# Place filtered files in filtered/ subdirectory
+filtFs <- file.path(path, "filtered", paste0(sample.names, "_F_filt.fastq.gz"))
+filtRs <- file.path(path, "filtered", paste0(sample.names, "_R_filt.fastq.gz"))
+names(filtFs) <- sample.names
+names(filtRs) <- sample.names
+```
+
+We’ll use standard filtering parameters: `maxN=0` (DADA2 requires no Ns), `truncQ=2`, `rm.phix=TRUE` and `maxEE=2`. The `maxEE` parameter sets the maximum number of “expected errors” allowed in a read, which is [a better filter than simply averaging quality scores](https://academic.oup.com/bioinformatics/article/31/21/3476/194979).
+
+```{r filter_and_trim}
+out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(250,250),
+              maxN=0, maxEE=c(2,2), truncQ=2, rm.phix=TRUE,
+              compress=TRUE, multithread = THREADS)
+out
+```
+
+Which sample loses the largest proportion of reads? Why might different samples behave differently?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Compare filtered / input for each sample, rather than absolute losses. Differences may reflect read length, base quality or expected errors; inspect the profiles before deciding why.
+
+:::
+
+#### Step 7: Learn Error Rates
+
+::: {.callout-note}
+
+**What:** DADA2 models sequencing error patterns from your data.\
+**Why:** Accurate error modeling is critical for distinguishing true biological variants from mistakes.\
+**Key term:** *Error model* = a statistical representation of how often sequencing errors occur.
+
+:::
+
+The DADA2 algorithm depends on a parametric error model and every amplicon dataset has a slightly different error rate. The `learnErrors` of Dada2 learns the error model from the data and will help DADA2 to fits its method to your data.
+
+```{r run_all}
+system.time({
+  errF <- learnErrors(filtFs, multithread = THREADS)
+  errR <- learnErrors(filtRs, multithread = THREADS)
+})
+```
+
+Then we visualise the estimated error rates - the error rates for each possible base transition (A→C, A→G, …) are shown. Points are the observed error rates for each consensus quality score. The black line shows the estimated error rates after convergence of the machine-learning algorithm. The red line shows the error rates expected under the nominal definition of the Q-score if the illumina Q-scores were 100% correct.
+
+```{r plot_errors}
+# Handle expected log-scale plotting warnings only; keep other warnings visible.
+plot_error_model <- function(err, direction) {
+  withCallingHandlers(
+    print(plotErrors(err, nominalQ = TRUE) + ggtitle(direction)),
+    warning = function(w) {
+      msg <- conditionMessage(w)
+      if (grepl("log-10 transformation introduced infinite values", msg, fixed = TRUE) ||
+          grepl("Removed [0-9]+ rows containing missing values.*geom_line", msg)) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+}
+plot_error_model(errF, "Forward reads")
+plot_error_model(errR, "Reverse reads")
+```
+
+Zero error frequencies and unavailable estimates cannot be displayed on a logarithmic axis. Missing observations or gaps can occur in small datasets; this does not automatically indicate that error learning failed. The plotting helper above handles the expected log-scale warnings only; it does not modify the estimated error model.
+
+We judge the goodness-of-fit by looking to check that the black line and black dots are correlated. Sometimes the error model produces peculiar curves but as long as there is a fairly good fit you can use the error rate. If things look drastically wrong consider using the option `nbases= 1e+09` in the `learnErrors()` function to use ten times the number of bases to derive the error model (can't do that here as we don't have enough data).
+
+::: {.callout-important}
+
+**Important:** This question helps you interpret your results correctly. Are the estimated error rates (black line) a good fit to the observed rates (points), and does the error rate drop with increased quality as expected?
+
+:::
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Observed error frequencies should generally decline as quality increases, and the fitted curves should broadly follow the observations. Sparse observations can be noisy; a perfect fit is not expected.
+
+:::
+
+#### Step 8: Identify Real Sequences
+
+::: {.callout-note}
+
+**What:** Apply DADA2’s algorithm to infer true sequences (ASVs).\
+**Why:** Converts noisy reads into high-resolution biological units.\
+**Key term:** *ASV (Amplicon Sequence Variant)* = an exact sequence variant, more precise than OTUs.
+
+:::
+
+We are now ready to apply the core sample inference algorithm to the filtered and trimmed sequence data.
+
+```{r sample_inference}
+dadaFs <- dada(filtFs, err=errF, multithread = THREADS)
+dadaRs <- dada(filtRs, err=errR, multithread = THREADS)
+```
+
+Let's inspect the returned `dada-class` object:
+
+```{r inspect_dada}
+cat("Forward reads:", sample.names[4], "\n")
+print(dadaFs[[4]])
+cat("\nReverse reads:", sample.names[4], "\n")
+print(dadaRs[[4]])
+
+# Compare the number of inferred variants across all samples.
+asv_summary <- data.frame(
+  Sample = sample.names,
+  Forward_ASVs = vapply(dadaFs, function(x) length(getUniques(x)), integer(1)),
+  Reverse_ASVs = vapply(dadaRs, function(x) length(getUniques(x)), integer(1))
+)
+print(asv_summary, row.names = FALSE)
+```
+
+The printed objects describe the inference for the fourth sample. The summary table shows how many sequence variants DADA2 inferred independently from forward and reverse reads for every sample. These counts are before paired-end merging, so they are not the final ASV richness.
+
+DADA2 groups identical reads (dereplication), retaining their abundance and quality information. Passing FASTQ filenames to `dada()` performs this internally; explicitly dereplicating first does not inherently change inference accuracy. An ASV is not necessarily a species: species can share marker sequences, and one organism can have multiple marker variants.
+
+::: {.callout-tip}
+
+**Tip:** Think about why this matters for your data. What do you think these numbers would look like for sample 1?
+
+:::
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+The blank has very few reads, so fewer unique sequences and inferred ASVs are plausible. Inspect dadaFs[[1]] and dadaRs[[1]] to check. Any detected variants warrant consideration of contamination or background DNA.
+
+:::
+
+#### Step 9: Merge Paired Reads
+
+::: {.callout-note}
+
+**What:** Combine forward and reverse reads into full sequences.\
+**Why:** Longer sequences improve taxonomic resolution.\
+**Key term:** *Overlap region* = the part where forward and reverse reads align.
+
+:::
+
+We now merge the forward and reverse reads together to obtain the full denoised sequences. Merging is performed by aligning the denoised forward reads with the reverse-complement of the corresponding denoised reverse reads, and then constructing the merged “contig” sequences. By default, merged sequences are only output if the forward and reverse reads overlap by at least 12 bases, and are identical to each other in the overlap region (but these conditions can be changed via function arguments).
+
+```{r merge_pairs}
+mergers <- mergePairs(dadaFs, filtFs, dadaRs, filtRs, verbose=TRUE)
+# Inspect the merger data.frame from the fourth sample
+head(mergers[[4]])
+```
+
+::: {.callout-tip}
+
+**Tip:** Think about why this matters for your data. A DADA2 denoised read refers to a sequence that has been processed by the DADA2 algorithm to remove sequencing errors and distinguish true biological variants (called ASVs – Amplicon Sequence Variants) from noise.
+
+:::
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Merging requires sufficient matching overlap. Reads that are too short after trimming, or disagree in the overlap, can fail to merge.
+
+:::
+
+#### Step 10: Build Sequence Table
+
+::: {.callout-note}
+
+**What:** Create an ASV table showing which sequences occur in which samples.\
+**Why:** This is the foundation for diversity and composition analysis.\
+**Key term:** *ASV table* = a matrix of samples vs. sequence variants.
+
+:::
+
+We can now construct an amplicon sequence variant table (ASV) table, a higher-resolution version of the OTU table produced by traditional methods.
+
+```{r seq_table}
+seqtab <- makeSequenceTable(mergers)
+dim(seqtab)
+
+# Inspect distribution of sequence lengths
+table(nchar(getSequences(seqtab)))
+```
+
+::: {.callout-important}
+
+**Important:** Most merged sequences in this dataset are around 253 bp, as expected for the primer-trimmed V4 region. Correct merging reconstructs the original fragment; it does not add extra bases. Unexpected lengths may reflect non-specific amplification, residual technical sequences, biological length variation or artefacts. For this dataset we retain 250–260 bp. This is not a universal filter for all markers. What might an excessively narrow filter remove?
+
+:::
+
+```{r trim_longones}
+# Retain the expected length range for this dataset
+seqtab.merged <- seqtab
+seqtab <- seqtab[, nchar(getSequences(seqtab)) %in% 250:260]   # keep only 250–260 bp
+
+
+# Inspect distribution of sequence lengths
+table(nchar(getSequences(seqtab)))
+```
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+A narrow size filter can remove genuine marker variants with biological insertions or deletions, even when it successfully removes artefacts.
+
+:::
+
+#### Step 11: Remove Fake Sequences (Chimeras)
+
+::: {.callout-note}
+
+**What:** Detect and remove hybrid sequences formed during PCR.\
+**Why:** Chimeras inflate diversity estimates and mislead taxonomy.\
+**Key term:** *Chimera* = an artifact sequence combining two real sequences.
+
+:::
+
+In the context of DADA2, a chimera is an artifact sequence formed during PCR amplification when two different parent DNA fragments are combined into one hybrid sequence. This happens because the polymerase sometimes switches templates mid-extension, creating a sequence that doesn’t exist in nature but looks like a mix of two real sequences. They inflate diversity estimates by introducing false ASV and can mislead taxonomic assignment, since the hybrid may partially match two different taxa.
+
+```{r remove_chimeras}
+
+# Remove chimeras
+seqtab.nochim <- removeBimeraDenovo(seqtab, method="consensus", multithread = THREADS, verbose=TRUE)
+dim(seqtab.nochim)
+c(ASVs_removed_percent = 100 * (1 - ncol(seqtab.nochim)/ncol(seqtab)),
+  reads_removed_percent = 100 * (1 - sum(seqtab.nochim)/sum(seqtab)))
+```
+
+Compare the percentage of ASVs removed with the percentage of reads removed. Why might they differ? The consensus method uses evidence across samples to identify chimeras.
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+ASVs count distinct sequences, while reads count their occurrences. Removing a few highly abundant chimeras can remove many reads, whereas removing many rare chimeras may remove few.
+
+:::
+
+#### Step 12: Track Read Counts
+
+::: {.callout-note}
+
+**What:** Summarize how many reads survive each step.\
+**Why:** Helps diagnose where data loss occurs.\
+**Key term:** *Pipeline efficiency* = proportion of reads retained through steps.
+
+:::
+
+Let's see how many reads made it through each step in the pipeline so far. This allows us to identify any steps where there may have been significant read loss.
+
+```{r track_reads}
+getN <- function(x) sum(getUniques(x))
+track <- cbind(out, sapply(dadaFs, getN), sapply(dadaRs, getN), sapply(mergers, getN), rowSums(seqtab), rowSums(seqtab.nochim))
+
+# If processing a single sample, remove the sapply calls: e.g. replace sapply(dadaFs, getN) with getN(dadaFs)
+colnames(track) <- c("input", "filtered", "denoisedF", "denoisedR", "merged", "length_filtered", "nonchim")
+rownames(track) <- sample.names
+track
+round(100 * track[, "nonchim"] / track[, "input"], 1)
+```
+
+Which sample retained the largest fraction? Where were reads lost? Forward and reverse denoising are parallel steps. Are reads in the blank a concern?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Use the retention percentages printed above to identify the highest-retention sample. Compare the stages, remembering forward and reverse denoising happen in parallel. Reads in the blank flag possible contamination, but do not establish that every matching environmental read is contamination.
+
+:::
+
+#### Step 13: Assign Taxonomy
+
+::: {.callout-note}
+
+**What:** Match ASVs to reference databases (e.g., SILVA).\
+**Why:** Converts sequences into biological names for interpretation.\
+**Key term:** *Reference database* = curated collection of known sequences.
+
+:::
+
+We will assign taxonomy to the non-chimeric ASVs using the SILVA reference database (v138.2) formatted for DADA2. We have already downloaded this reference onto the servers so you do not need to re-download it right now. However, if you were running this tutorial on your own laptop (using R or RStudio on your laptop), make sure you have downloaded the reference file from <https://zenodo.org/records/14169026> and adjusted the paths below.
+
+```{r assign_taxonomy}
+# SILVA 138.2
+# This section is commented out to avoid re-downloading files every time.
+# dir.create("tax", showWarnings = FALSE)
+
+# Download SILVA v138.2 NR99 genus-level training set (for assignTaxonomy)
+# download.file(
+#   url = "https://zenodo.org/records/14169026/files/silva_nr99_v138.2_toGenus_trainset.fa.gz?download=1",
+#   destfile = "tax/silva_nr99_v138.2_toGenus_trainset.fa.gz"
+# )
+
+# Download SILVA v138.2 species-level assignment set (for addSpecies)
+# download.file(
+#   url = "https://zenodo.org/records/14169026/files/silva_v138.2_assignSpecies.fa.gz?download=1", destfile = "tax/silva_v138.2_assignSpecies.fa.gz"
+# )
+
+# Check the shared reference files first
+stopifnot(file.exists("/home2/BIO246X_taxa/silva_nr99_v138.2_toGenus_trainset.fa.gz"),
+          file.exists("/home2/BIO246X_taxa/silva_v138.2_assignSpecies.fa.gz"))
+# Genus-level taxonomy (up to Genus)
+taxa <- assignTaxonomy(seqtab.nochim, "/home2/BIO246X_taxa/silva_nr99_v138.2_toGenus_trainset.fa.gz", multithread = THREADS)
+
+# Add species-level assignments (for well-covered taxa)
+taxa <- addSpecies(taxa, "/home2/BIO246X_taxa/silva_v138.2_assignSpecies.fa.gz", verbose = TRUE)
+
+# Quick inspection
+taxa.print <- taxa # Removing sequence rownames for display only
+rownames(taxa.print) <- NULL
+head(taxa.print)
+if ("Species" %in% colnames(taxa)) {
+  print(sum(!is.na(taxa[, "Species"])))
+}
+```
+
+What does that show you? This only shows the taxonomic names assigned to each ASV, but it doesn't tell you which genera (or species) are abundant or in which samples they occur. How would you go about seeing what's in which sample? Why are many ASVs not assigned to species? Can you explain why a bacterial marker might also detect chloroplasts?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+A short 16S region may be shared by multiple species, and reference databases do not contain every organism. Chloroplasts evolved from cyanobacterial ancestors, so bacterial primers can amplify chloroplast 16S DNA. Combine taxonomy with the ASV count table to see representation in each sample.
+
+:::
+
+#### Step 14: Create a Phyloseq Object
+
+::: {.callout-note}
+
+**What:** Combine ASV table, taxonomy, and metadata into one object.\
+**Why:** Enables easy visualization and statistical analysis.\
+**Key term:** *Phyloseq* = an R package for microbiome data integration.
+
+:::
+
+Now we will move on to creating a phyloseq object for easier downstream analysis and visualization. Few species assignments were made, both because it is often not possible to make unambiguous species assignments from subsegments of the 16S gene, and because many environmental bacteria are not represented in the reference database.
+
+```{r phyloseq_object}
+# Create phyloseq object with metadata
+ps <- phyloseq(
+  otu_table(seqtab.nochim, taxa_are_rows = FALSE),   # samples = rows
+  tax_table(taxa),
+  sample_data(metadata_df)                           # <-- this adds your metadata
+)
+
+# Quick checks
+ps                    # should show "sample_data() 7 x 3" or similar
+sample_names(ps)      # should show A1, A2, ... POS
+sample_data(ps)       # nicely displays your metadata
+head(sample_data(ps)$Alias)
+```
+
+::: {.callout-tip}
+
+**Tip:** Think about why this matters for your data. Do you see all the samples that you should be seeing? Are you missing any?
+
+:::
+
+If you could not complete the DADA2 steps, run the following line in the Console after loading the packages in Step 1, then continue below (do not run it if you already created `ps`):
+
+```r
+ps <- readRDS("16S_phyloseq_raw.rds")
+```
+
+First inspect our controls. A blank is used to detect possible contamination; a positive control helps assess whether the workflow recovers expected organisms. We do not know from these data alone whether every sequence in the blank is a contaminant in other samples.
+
+```{r inspect_controls}
+ps.controls <- subset_samples(ps, Type %in% c("eDNA_blank", "positive_control"))
+sample_sums(ps.controls)
+ps.blank <- subset_samples(ps, Type == "eDNA_blank")
+blank.asvs <- taxa_names(ps.blank)[taxa_sums(ps.blank) > 0]
+counts <- as(otu_table(ps), "matrix")
+if (taxa_are_rows(ps)) counts <- t(counts)
+counts[, blank.asvs, drop = FALSE]
+tax_table(ps)[blank.asvs, , drop = FALSE]
+```
+
+Would you remove all ASVs detected in the blank? What would you need to know about the positive control to assess whether it worked as expected?
+
+Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
+
+```{r save_phyloseq}
+ps.environment <- subset_samples(ps, !Type %in% c("eDNA_blank", "positive_control"))
+ps.environment <- prune_taxa(taxa_sums(ps.environment) > 0, ps.environment)
+sample_sums(ps.environment)
+ps.rare <- rarefy_even_depth(ps.environment,
+  sample.size = min(sample_sums(ps.environment)),
+  rngseed = 123, replace = FALSE, trimOTUs = TRUE)
+saveRDS(ps, "My_16S_phyloseq_raw.rds")
+saveRDS(ps.environment, "My_16S_phyloseq_environment.rds")
+saveRDS(ps.rare, "My_16S_phyloseq_clean.rds")
+```
+
+Rarefaction randomly subsamples reads without replacement to a common depth. It discards information but illustrates diversity at comparable sampling effort. It is not required for every analysis. Which sample loses most reads? Which might lose rare ASVs?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Both controls should be present before ecological filtering. A blank-associated ASV could also genuinely occur in the environment; inspect its distribution and consider additional controls before removal. A positive control requires a known expected composition. Rarefaction discards more reads from larger libraries, and rare ASVs may disappear by chance.
+
+:::
+
+### Part II: Exploring our local marine communities
+
+#### Step 15: Visualise Diversity
+
+::: {.callout-note}
+
+**What:** Plot alpha diversity (richness) and beta diversity (community similarity).\
+**Why:** Reveals ecological patterns and sample differences.\
+**Key term:** *Alpha diversity* = diversity within a sample; *Beta diversity* = differences between samples.
+
+:::
+
+Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
+
+```{r basic_visualisation}
+library(ggplot2)
+theme_set(theme_bw(base_size = 14))
+
+# 1a. Alpha diversity (richness and Shannon)
+plot_richness(ps.rare, x = "Alias", color = "Type", measures = c("Observed", "Shannon")) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(title = "Alpha diversity - how rich is each sample?") +
+  scale_y_continuous(limits = c(0, NA))
+
+# 1b. Beta diversity (which samples have similar communities?)
+ord <- ordinate(ps.rare, method = "PCoA", distance = "bray")   # one line does the maths
+
+plot_ordination(ps.rare, ord, color = "Type") +
+  geom_point(size = 7) + 
+  geom_text(aes(label = Alias), colour = "black", size = 3) +   # labels inside points
+  labs(title = "Beta diversity: samples close together = similar communities") +
+  theme_bw()
+  
+# 2. Community composition (what phyla are there?)
+# First combine to Phylum level
+ps.phylum <- tax_glom(ps.environment, taxrank = "Phylum", NArm = FALSE)
+ps.phylum.rel <- transform_sample_counts(ps.phylum, function(x) x/sum(x))   # relative abundance
+
+plot_bar(ps.phylum.rel, fill = "Phylum") +
+  facet_wrap(~ Alias, scales = "free_x", ncol = 6) +
+  theme(legend.position = "bottom") +
+  labs(title = "Which phyla are represented in each sample?")
+```
+
+::: {.callout-tip}
+
+**Stop and think:** Compare the Mylor and Falmouth eDNA samples, and the Mylor plankton pellet and supernatant. Which samples are most similar? Could sampling method, centrifugation, extraction or sequencing bias explain differences? Observed richness counts ASVs; Shannon diversity also reflects their relative representation. Read proportions are not organism proportions. These few samples are not independently replicated sufficiently to test location or sampling-method effects; treat the plots as exploratory.
+
+:::
+
+Explore `My_16S_phyloseq_environment.rds` in the Shiny application introduced by your demonstrator. Use the rarefied file for comparing observed diversity at a common depth. Which marker would you choose for animal diet (COI or another animal marker), eukaryotic plankton (18S), or bacterial communities (16S)? Why would no single marker capture all biodiversity?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Observed richness counts detected ASVs; Shannon also reflects evenness. Nearby points in the ordination indicate more similar communities according to the chosen distance. Differences may arise from ecology or sampling and processing, and the limited replication prevents causal conclusions. Marker choice depends on the target organisms; no one marker captures all biodiversity.
+
+:::
+
+### Part III: Beyond metabarcoding — Arctic Ocean metagenomes
+
+Allow about 20–25 minutes. No R code is needed. Work in pairs.
+
+#### Step 16: Find the study
+
+::: {.callout-note}
+
+**What:** Explore publicly available shotgun metagenomes.  
+**Why:** Existing data can help us ask new ecological questions.  
+**Key term:** *Accession* = a unique identifier for a study, sample or analysis.
+
+:::
+
+Open [MGnify study MGYS00000991](https://www.ebi.ac.uk/metagenomics/studies/MGYS00000991). Explore the description and sample metadata. Locate a sea-ice sample recorded at 0.7 m and a seawater sample recorded at 1,403 m using the sample descriptions and depth metadata. Open their shotgun metagenomic analyses in separate tabs. Record their sample and analysis accessions, collection dates, locations and pipeline versions. Choose comparable analysis versions if available. If you cannot locate the exact pair, ask your demonstrator or select a documented shallow ice and deep seawater pair from the study and record the actual depths.
+
+#### Step 17: Make predictions
+
+Before looking at results, compare light, temperature, salinity, pressure and nutrients. Predict two differences in microbial composition or functional potential. Why might genes for light harvesting be more represented in illuminated ice? What energy sources might support organisms in deep water?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Illuminated ice may support light harvesting, while dark deep water may favour organisms using sinking organic matter or chemical energy. Salinity and pressure may also select for different traits. These are hypotheses, not observed results.
+
+:::
+
+#### Step 18: Who is there?
+
+Explore the taxonomic analysis profiles (use the same taxonomic method and rank in both analyses). Record two major groups in each sample. Which groups appear more represented in one environment? Does non-detection prove absence? How does this compare with the information from DADA2?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Use the actual profiles to identify groups. Non-detection can reflect limited sequencing depth or reference coverage. As with DADA2, taxonomic profiles describe detected sequences rather than a complete census.
+
+:::
+
+#### Step 19: What might they be capable of doing?
+
+::: {.callout-note}
+
+**What:** Compare functional annotations (GO, GO Slim or InterPro, depending on availability).  
+**Why:** Shotgun metagenomes can reveal potential biological capabilities beyond marker-gene identity.  
+**Key term:** *Functional annotation* = a predicted function assigned to a sequence.
+
+:::
+
+Open Functional Analysis for both samples. Choose the same annotation system and three comparable terms. Search for photosynthesis/light harvesting, nutrient transport, organic matter degradation, nitrogen metabolism or stress responses. If a term is not available, choose another and record that choice. Use relative representation where available; otherwise divide each term count by a comparable total of annotations from the same annotation system. Counts are not necessarily unique genes and percentages are descriptive. If the denominators are unavailable, compare qualitatively and label the limitation.
+
+| Annotation (name/ID) | Sea ice | Deep seawater | Possible ecological explanation |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+| 3 | | | |
+
+Do your observations support your predictions? If functional profiles are unavailable for either sample, discuss the predictions instead and use the [MGnify portal documentation](https://docs.mgnify.org/src/docs/portal.html) to explore how annotations are generated. Do not treat missing data as zero.
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+Compare like-for-like annotation categories and relative representation. Explain patterns in terms of plausible environmental pressures, but do not assume that a predicted difference is present. Missing annotations are not evidence of absence.
+
+:::
+
+#### Step 20: What can we conclude?
+
+Does detecting a photosynthesis gene establish that photosynthesis was occurring? Could differences reflect habitat, geography, sampling or sequencing rather than depth alone? What independent samples and environmental measurements would strengthen your conclusions? Think of a question in Conservation Science, Marine Ecology or Animal Behaviour: what would you sample, which molecular method would you use, and what would the results not tell you?
+
+**Take-home message:** DNA tells us about identity and functional potential, not necessarily current activity. RNA, proteins and direct measurements can provide complementary evidence.
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+DNA indicates functional potential, not necessarily expression or activity. RNA, proteins or direct process measurements could provide complementary evidence. Replicated sampling across habitats, depths, dates and locations, with environmental measurements, would help separate competing explanations.
+
+:::
