@@ -65,7 +65,7 @@ The required packages should already be available on the University Posit server
 
 ```{r check_packages}
 cran_packages <- c("tidyverse", "tibble", "ggplot2")
-bioc_packages <- c("dada2", "phyloseq", "BiocParallel")
+bioc_packages <- c("dada2", "phyloseq")
 missing_packages <- function(packages) {
   packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
 }
@@ -200,14 +200,8 @@ stopifnot(!anyDuplicated(sample.names), setequal(sample.names, metadata_df$Sampl
 We start by visualizing the quality profiles of the forward reads for 4 of our samples. Feel free to adjust the range from 1-7 to see the other samples as well.:
 
 ```{r check_quality_profile}
-# ShortRead uses BiocParallel internally. Use serial processing for QC plots.
-quality_profile <- function(files) {
-  previous <- BiocParallel::bpparam()
-  on.exit(BiocParallel::register(previous), add = TRUE)
-  BiocParallel::register(BiocParallel::SerialParam())
-  plotQualityProfile(files)
-}
-print(quality_profile(fnFs[1:4]))
+# Hide plotting warnings without changing the parallel backend.
+suppressWarnings(print(plotQualityProfile(fnFs[1:4])))
 ```
 
 In gray-scale is a heat map of the frequency of each quality score at each base position. The mean quality score at each position is shown by the green line, and the quartiles of the quality score distribution by the orange lines. The red line shows the scaled proportion of reads that extend to at least that position (this is more useful for other sequencing technologies, as Illumina reads are typically all the same length, hence the flat red line).
@@ -223,7 +217,7 @@ The forward reads seem to be of good quality. We will truncate the forward reads
 Now we visualize the quality profile of the reverse reads:
 
 ```{r paths}
-print(quality_profile(fnRs[1:4]))
+suppressWarnings(print(plotQualityProfile(fnRs[1:4])))
 ```
 
 The reverse reads are of a similar quality, especially at the end, which is common in Illumina sequencing. This isn’t too worrisome, as DADA2 incorporates quality information into its error model which makes the algorithm [robust to lower quality sequence](https://twitter.com/bejcal/status/771010634074820608), but trimming as the average qualities crash will improve the algorithm’s sensitivity to rare sequence variants. Based on these profiles, we will truncate the reverse reads at position 250 as well.
@@ -299,24 +293,12 @@ system.time({
 Then we visualise the estimated error rates - the error rates for each possible base transition (A→C, A→G, …) are shown. Points are the observed error rates for each consensus quality score. The black line shows the estimated error rates after convergence of the machine-learning algorithm. The red line shows the error rates expected under the nominal definition of the Q-score if the illumina Q-scores were 100% correct.
 
 ```{r plot_errors}
-# Handle expected log-scale plotting warnings only; keep other warnings visible.
-plot_error_model <- function(err, direction) {
-  withCallingHandlers(
-    print(plotErrors(err, nominalQ = TRUE) + ggtitle(direction)),
-    warning = function(w) {
-      msg <- conditionMessage(w)
-      if (grepl("log-10 transformation introduced infinite values", msg, fixed = TRUE) ||
-          grepl("Removed [0-9]+ rows containing missing values.*geom_line", msg)) {
-        invokeRestart("muffleWarning")
-      }
-    }
-  )
-}
-plot_error_model(errF, "Forward reads")
-plot_error_model(errR, "Reverse reads")
+# Hide plotting warnings; error learning itself remains unchanged.
+suppressWarnings(print(plotErrors(errF, nominalQ = TRUE) + ggtitle("Forward reads")))
+suppressWarnings(print(plotErrors(errR, nominalQ = TRUE) + ggtitle("Reverse reads")))
 ```
 
-Zero error frequencies and unavailable estimates cannot be displayed on a logarithmic axis. Missing observations or gaps can occur in small datasets; this does not automatically indicate that error learning failed. The plotting helper above handles the expected log-scale warnings only; it does not modify the estimated error model.
+Zero error frequencies and unavailable estimates cannot be displayed on a logarithmic axis. Missing observations or gaps can occur in small datasets; this does not automatically indicate that error learning failed. Warnings are suppressed for these plots only; this does not modify the estimated error model.
 
 We judge the goodness-of-fit by looking to check that the black line and black dots are correlated. Sometimes the error model produces peculiar curves but as long as there is a fairly good fit you can use the error rate. If things look drastically wrong consider using the option `nbases= 1e+09` in the `learnErrors()` function to use ten times the number of bases to derive the error model (can't do that here as we don't have enough data).
 
