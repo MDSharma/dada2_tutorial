@@ -788,10 +788,6 @@ Matching sampling stations reduces geographical differences. Comparing seawater 
 
 :::
 
-**Optional extension:** Explore a depth gradient at Station 30 using [102 m (MGYA00139565)](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00139565), [376 m (MGYA00139382)](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00139382), [1,002 m (MGYA00139416)](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00139416) and [3,902 m (MGYA00139452)](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00139452). These are V4 MiSeq analyses with matching alias suffix 170427. Does your chosen annotation show a consistent trend? A depth series at one station is not independent replication across stations.
-
-For further analysis, use [MGnify's own R example](https://docs.mgnify.org/src/examples/r.html?study=MGYS00000991) or [comparative metagenome analysis practical](https://www.ebi.ac.uk/training/materials/genome-resolved-metagenomics-bioinformatics-materials/comparative-metagenome-analysis/comparative-metagenome-analysispractical/). No extra coding is required today.
-
 #### Step 20: What can we conclude?
 
 If you detect genes associated with photosynthesis in deep seawater, does that establish that photosynthesis is occurring there? Could DNA have been transported from elsewhere? What would RNA, protein or direct process measurements add?
