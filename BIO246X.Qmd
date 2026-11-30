@@ -769,15 +769,62 @@ plot_ordination(ps.rare, ord, color = "Type") +
   guides(colour = guide_legend(nrow = 2))
 
 # 2. Community composition (what phyla are there?)
-# First combine to Phylum level
+# Combine to phylum level and calculate relative read abundance.
 ps.phylum <- tax_glom(ps.environment, taxrank = "Phylum", NArm = FALSE)
-ps.phylum.rel <- transform_sample_counts(ps.phylum, function(x) x/sum(x))   # relative abundance
+ps.phylum.rel <- transform_sample_counts(ps.phylum, function(x) x/sum(x))
 
-plot_bar(ps.phylum.rel, fill = "Phylum") +
-  facet_wrap(~ Alias, scales = "free_x", ncol = 6) +
-  theme(legend.position = "bottom") +
-  labs(title = "Which phyla are represented in each sample?")
+# Keep the ten most abundant assigned phyla across samples.
+# Group the remaining assigned phyla for display only.
+phylum_data <- psmelt(ps.phylum.rel) %>%
+  mutate(Phylum = as.character(Phylum),
+         Phylum = if_else(is.na(Phylum) | trimws(Phylum) == "",
+                          "Unassigned", Phylum))
+
+top_phyla <- phylum_data %>%
+  filter(Phylum != "Unassigned") %>%
+  group_by(Phylum) %>%
+  summarise(total = sum(Abundance), .groups = "drop") %>%
+  arrange(desc(total), Phylum) %>%
+  slice_head(n = 10) %>%
+  pull(Phylum)
+
+phylum_plot_data <- phylum_data %>%
+  mutate(Phylum = case_when(
+    Phylum == "Unassigned" ~ "Unassigned",
+    Phylum %in% top_phyla ~ Phylum,
+    TRUE ~ "Other phyla"
+  )) %>%
+  group_by(Alias, Phylum) %>%
+  summarise(Abundance = sum(Abundance), .groups = "drop") %>%
+  mutate(Phylum = factor(Phylum, levels = c(top_phyla, "Other phyla", "Unassigned")))
+
+# Use distinct colours for the major phyla and neutral colours for the rest.
+phylum_colours <- c(
+  setNames(c("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9",
+             "#D55E00", "#6A3D9A", "#A6761D", "#B3DE69", "#F781BF")[seq_along(top_phyla)],
+           top_phyla),
+  "Other phyla" = "#BDBDBD", "Unassigned" = "#595959"
+)
+
+ggplot(phylum_plot_data, aes(x = Alias, y = Abundance, fill = Phylum)) +
+  geom_col(width = 0.72, colour = NA) +
+  scale_x_discrete(labels = function(x) unname(sample_labels[x])) +
+  scale_y_continuous(labels = scales::label_percent(),
+                     expand = expansion(mult = c(0, 0.02))) +
+  scale_fill_manual(values = phylum_colours) +
+  labs(title = "Community composition by phylum",
+       subtitle = "Ten most abundant assigned phyla; remaining phyla grouped",
+       x = NULL, y = "Relative read abundance", fill = NULL) +
+  guides(fill = guide_legend(ncol = 2, byrow = TRUE)) +
+  theme(legend.position = "bottom",
+        legend.text = element_text(size = 10),
+        axis.text.x = element_text(size = 10),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor = element_blank(),
+        plot.margin = margin(10, 15, 15, 15))
 ```
+
+For readability, the plot shows the ten most abundant assigned phyla (ranked by their summed relative read abundance across samples). All remaining assigned phyla are grouped as **Other phyla**, while sequences without a phylum assignment are labelled **Unassigned**, if present. This grouping is for visualisation only; no reads are removed from the analysis.
 
 ::: {.callout-tip}
 
