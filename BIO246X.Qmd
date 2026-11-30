@@ -102,7 +102,7 @@ This workflow assumes that your sequencing data meets certain criteria:
 The required packages should already be available on the University Posit servers. The following chunk checks them and installs only those that are missing. If you are working on your own computer, installation may take a while. On a shared server, ask a demonstrator if installation fails; do not attempt a system-wide upgrade.
 
 ```{r check_packages}
-cran_packages <- c("tidyverse", "tibble", "ggplot2")
+cran_packages <- c("tidyverse", "tibble", "ggplot2", "ggrepel")
 bioc_packages <- c("dada2", "phyloseq")
 missing_packages <- function(packages) {
   packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
@@ -720,24 +720,54 @@ Rarefaction discards more reads from larger libraries, and rare ASVs may disappe
 Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
 
 ```{r basic_visualisation}
+#| fig-width: 10
+#| fig-height: 7
 library(ggplot2)
-theme_set(theme_bw(base_size = 14))
+theme_set(theme_bw(base_size = 12))
+
+# Use readable sample labels and a colour-blind-friendly palette.
+sample_labels <- c(
+  eFB2 = "eFB2", eMy1 = "eMy1", plFB1C = "plFB1C",
+  plMyl_1D_pellet = "plMyl_1D\npellet",
+  plMyl_1D_super = "plMyl_1D\nsuper"
+)
+sample_colours <- c(
+  eDNA = "#0072B2", plankton = "#E69F00",
+  plankton_pellet = "#009E73", plankton_supernatant = "#CC79A7"
+)
 
 # 1a. Alpha diversity (richness and Shannon)
 plot_richness(ps.rare, x = "Alias", color = "Type", measures = c("Observed", "Shannon")) +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  labs(title = "Alpha diversity - how rich is each sample?") +
-  scale_y_continuous(limits = c(0, NA))
+  scale_x_discrete(labels = function(x) unname(sample_labels[x])) +
+  scale_colour_manual(values = sample_colours) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(title = "Alpha diversity - diversity within each sample", x = NULL) +
+  theme(axis.text.x = element_text(size = 10),
+        legend.position = "bottom",
+        legend.title = element_blank(),
+        plot.margin = margin(10, 15, 15, 15)) +
+  guides(colour = guide_legend(nrow = 2))
 
 # 1b. Beta diversity (which samples have similar communities?)
-ord <- ordinate(ps.rare, method = "PCoA", distance = "bray")   # one line does the maths
+ord <- ordinate(ps.rare, method = "PCoA", distance = "bray")
 
 plot_ordination(ps.rare, ord, color = "Type") +
-  geom_point(size = 7) + 
-  geom_text(aes(label = Alias), colour = "black", size = 3) +   # labels inside points
-  labs(title = "Beta diversity: samples close together = similar communities") +
-  theme_bw()
-  
+  geom_point(size = 3.5) +
+  ggrepel::geom_text_repel(
+    aes(label = Alias), colour = "black", size = 3.5,
+    seed = 42, box.padding = 0.5, point.padding = 0.3,
+    max.overlaps = Inf, min.segment.length = 0
+  ) +
+  scale_colour_manual(values = sample_colours) +
+  scale_x_continuous(expand = expansion(mult = 0.18)) +
+  scale_y_continuous(expand = expansion(mult = 0.12)) +
+  labs(title = "Beta diversity - similarity between samples",
+       subtitle = "Bray-Curtis dissimilarity (PCoA)") +
+  theme(legend.position = "bottom",
+        legend.title = element_blank(),
+        plot.margin = margin(10, 15, 15, 15)) +
+  guides(colour = guide_legend(nrow = 2))
+
 # 2. Community composition (what phyla are there?)
 # First combine to Phylum level
 ps.phylum <- tax_glom(ps.environment, taxrank = "Phylum", NArm = FALSE)
