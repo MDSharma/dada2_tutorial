@@ -10,13 +10,13 @@ This practical builds on the **Environmental Genomics** practical, in which you 
 
 By the end of this practical, you should be able to:
 
-1. Explain how sampling, DNA extraction and quality control influence the biological information obtained from sequencing.
-2. Distinguish between metabarcoding and shotgun metagenomics, and select an appropriate approach and genetic marker for a biological question.
-3. Describe the main stages of a metabarcoding workflow, from sequencing reads to taxonomically annotated amplicon sequence variants (ASVs), and explain why filtering, error correction and controls are important.
-4. Interpret measures of alpha and beta diversity and relative read abundance to explore differences between biological communities.
-5. Use publicly available metagenomic data to compare microbial community composition and functional potential across contrasting environments.
-6. Critically evaluate molecular evidence, recognising the limitations of detection, taxonomic assignment, relative abundance, sampling design and the distinction between functional potential and biological activity.
-7. Propose a molecular ecology investigation relevant to your own degree programme, identifying appropriate samples, methods and replication.
+1. Explain how sampling, DNA extraction and quality control influence the information obtained from sequencing.
+2. Distinguish between metabarcoding and shotgun metagenomics, and recognise when each approach might be useful.
+3. Understand the main stages of a metabarcoding workflow, from sequencing reads to taxonomic identification, and appreciate the importance of quality filtering, error correction and experimental controls.
+4. Interpret basic measures of biodiversity and explore differences in community composition between samples.
+5. Explore publicly available metagenomic data to investigate microbial diversity and functional potential in contrasting environments (optional activity).
+6. Recognise some of the limitations of DNA-based approaches and consider what molecular data can and cannot tell us.
+7. Consider how molecular approaches could help answer biological and ecological questions relevant to your own interests and degree programme.
 
 The emphasis is on understanding what the analyses achieve, why we undertake them and how we interpret the results, rather than memorising R commands.
 
@@ -51,16 +51,16 @@ Use DADA2 to process paired-end 16S amplicon reads from local marine environment
 
 Use phyloseq to investigate community composition, richness, Shannon diversity and similarities between samples. Consider how differences in sampling and processing might influence the patterns we observe.
 
-### Part III — Beyond metabarcoding
+### Part III — Optional metagenomic data analysis
 
-Explore publicly available shotgun metagenomic results from the [Arctic Ocean study MGYS00000991](https://www.ebi.ac.uk/metagenomics/studies/MGYS00000991/overview) in MGnify. No additional R coding is needed.
+Explore publicly available shotgun metagenomic assembly results from the [Tara Oceans study MGYS00002008](https://www.ebi.ac.uk/metagenomics/studies/MGYS00002008/overview) in MGnify. This optional activity requires no additional R coding.
 
-We will compare two pairs of samples:
+We will compare two pairs of samples, all analysed using MGnify V5:
 
-- Sea ice (0.7 m) and shallow seawater (5 m) at Station 33.
-- Shallow (24 m) and deep (1,403 m) seawater at Station 30.
+- Red Sea ([MGYA00590481](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590481)) and Arabian Sea ([MGYA00589055](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00589055)) surface seawater, both at 5 m.
+- Surface (5 m; [MGYA00590540](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590540)) and deep (1,000 m; [MGYA00590512](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590512)) seawater at Station TARA_056 in the Mozambique Channel.
 
-Consider how environmental conditions relate to microbial identity and functional potential, and what further evidence would be needed to test your predictions.
+Explore the interactive Krona charts and functional annotations, and consider how environmental conditions relate to microbial identity and functional potential.
 
 ## How does this relate to your degree?
 
