@@ -25,15 +25,53 @@ knitr::opts_chunk$set(echo = TRUE)
 
 ## About this practical
 
-This Quarto tutorial guides you through an **end-to-end metabarcoding analysis** using the **DADA2 pipeline** on Illumina paired-end reads **already trimmed by cutadapt and with primers removed**. You will process **one barcode** (out of 16S, 18S, COI), perform **quality control**, **denoise to ASVs**, **merge**, **chimera removal**, **taxonomy**, then **visualize & export**.
+In this practical, you will explore how DNA sequencing data can be used to answer ecological and biological questions.
 
-**References:** DADA2 tutorial & docs (read-first): <https://benjjneb.github.io/dada2/tutorial.html> and <https://benjjneb.github.io/dada2/>. Formatted training sets and guidance for taxonomy (Silva, PR2, MIDORI, etc.): <https://benjjneb.github.io/dada2/training.html>. 18S: PR2 database; COI: MIDORI2 (DADA2‑formatted);. *Links above provide downloads and usage notes.*
+We will begin with a metabarcoding analysis using **DADA2**, a widely used bioinformatics tool for processing amplicon sequencing data. The Illumina paired-end sequencing reads provided have already been processed using Cutadapt to remove primers.
+
+Although we have provided sequencing data for three genetic markers (16S, 18S and COI), we will focus on 16S for this practical. You will assess sequencing quality, identify genuine sequence variants, assign taxonomic identities and explore the diversity and composition of our marine samples.
+
+We will then explore publicly available shotgun metagenomic data from the Arctic Ocean using **MGnify**, investigating not only which microorganisms are present but also what they might be capable of doing.
+
+### Further reading and useful resources
+
+You do not need to read all of these resources before starting the practical. They are provided for those who would like to explore the software, methods and underlying concepts in more detail.
+
+**Software and analytical methods**
+
+- [DADA2 – Official website and documentation](https://benjjneb.github.io/dada2/) – Learn more about the software and how it identifies biological sequence variation.
+- [DADA2 – Official tutorial](https://benjjneb.github.io/dada2/tutorial.html) – A more detailed walkthrough of the metabarcoding workflow.
+- [Cutadapt](https://cutadapt.readthedocs.io/) – Learn how primers and other unwanted sequences are removed from sequencing reads.
+- [phyloseq](https://joey711.github.io/phyloseq/) – Explore tools for analysing and visualising microbial communities.
+- [MGnify](https://www.ebi.ac.uk/metagenomics) – Explore publicly available microbiome and metagenomic datasets.
+
+**Taxonomic reference databases**
+
+Taxonomic assignment relies on comparing our DNA sequences with reference sequences from known organisms. Different genetic markers require different reference databases.
+
+| Genetic marker | Main target groups | Example reference database |
+|---|---|---|
+| 16S rRNA | Bacteria and archaea | [SILVA](https://www.arb-silva.de/) |
+| 18S rRNA | Eukaryotes | [PR2](https://pr2-database.org/) |
+| COI | Particularly useful for animals | [MIDORI2](https://www.reference-midori.info/) |
+
+Reference databases formatted for use with DADA2, along with additional guidance, are available from the [DADA2 taxonomic training sets page](https://benjjneb.github.io/dada2/training.html).
 
 ### Before you start
 
-Upload the ZIP to your assigned Posit server using the Files pane (Upload). If it is not automatically extracted, ask a demonstrator to help unzip it. Open `BIO246X_Subsampled_Data/BIO246X.Qmd` and use Visual mode. Run each R chunk using its green run button, in order. You do not need to render the document. In the Files pane, navigate to the extracted folder and choose More > Set As Working Directory if the data path in Step 3 fails.
+Upload the ZIP file to your assigned Posit server using the Files pane (Upload). Once extracted, open `BIO246X_Subsampled_Data/BIO246X.Qmd` and switch to Visual mode. If the ZIP does not extract automatically, ask a demonstrator for help.
 
-The supplied HTML and RDS files are **legacy worked examples** from the original analysis, not regenerated outputs from this revised tutorial. If you encounter a problem, Step 14 includes a route to continue using the supplied raw RDS.
+We recognise that everyone approaches learning differently. To give you flexibility in how you engage with this practical, we have provided several resources:
+
+- **Quarto (.Qmd):** Work through the tutorial interactively, executing each R code chunk in order using the green Run button.
+- **HTML (.html):** Follow a worked example alongside your own analysis. You can read the explanations, explore the expected outputs and copy and paste individual R commands into your Console if you prefer.
+- **R data files (.rds):** Use the precomputed datasets to explore the biological results without having to complete every computational step first.
+
+You are welcome to use any combination of these resources, revisit individual steps and work at your own pace. You do not need to render the Quarto document during the practical.
+
+If the data path in Step 3 fails, navigate to the extracted folder in the Files pane and choose More > Set As Working Directory.
+
+The aim is to understand what each stage of the analysis achieves, why it is necessary, and how the resulting data can help us answer biological questions.
 
 ### Part I: From DNA sequences to biodiversity
 
@@ -597,7 +635,7 @@ head(sample_data(ps)$Alias)
 
 :::
 
-If you could not complete the DADA2 steps, run the following line in the Console after loading the packages in Step 1, then continue below (do not run it if you already created `ps`):
+If you would prefer to explore the downstream analyses using the supplied worked dataset, you can load the precomputed phyloseq object using the following command. Run it in the Console after loading the packages in Step 1, then continue below (skip this command if you wish to use the `ps` object you have already created):
 
 ```r
 ps <- readRDS("16S_phyloseq_raw.rds")
@@ -616,7 +654,32 @@ counts[, blank.asvs, drop = FALSE]
 tax_table(ps)[blank.asvs, , drop = FALSE]
 ```
 
-Would you remove all ASVs detected in the blank? What would you need to know about the positive control to assess whether it worked as expected?
+**Stop and think:** Would you remove all ASVs detected in the blank? What would you need to know about the positive control to assess whether it worked as expected?
+
+::: {.callout-tip collapse="true"}
+
+## Suggested answer
+
+**Negative control**
+
+Not necessarily. An ASV detected in the blank may also be present in environmental samples. Its presence in the blank could be due to contamination during sampling, DNA extraction, PCR or sequencing, but it could genuinely occur in the environmental samples too. Removing every ASV detected in the blank could therefore result in the loss of genuine biological information.
+
+Look at the counts and taxonomic assignments above. Ideally, we would include multiple negative controls and examine the distribution and abundance of potentially contaminating ASVs across our samples before deciding whether to remove them.
+
+**Positive control**
+
+To assess whether our positive control worked as expected, we need to know which organisms or DNA sequences it originally contained.
+
+We could then compare our observed results with the expected composition:
+
+- Did we detect the organisms we expected?
+- Were any expected organisms missing?
+- Did we detect unexpected organisms?
+- If expected relative abundances were known, how closely did our results match them, bearing in mind that amplification and sequencing can introduce biases?
+
+Simply obtaining a large number of sequencing reads from a positive control does not necessarily mean that the analysis was successful.
+
+:::
 
 Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
 
@@ -638,7 +701,7 @@ Rarefaction randomly subsamples reads without replacement to a common depth. It 
 
 ## Suggested answer
 
-Both controls should be present before ecological filtering. A blank-associated ASV could also genuinely occur in the environment; inspect its distribution and consider additional controls before removal. A positive control requires a known expected composition. Rarefaction discards more reads from larger libraries, and rare ASVs may disappear by chance.
+Rarefaction discards more reads from larger libraries, and rare ASVs may disappear by chance. Compare the sample counts above to identify which sample loses the most reads.
 
 :::
 
