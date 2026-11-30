@@ -789,11 +789,11 @@ Light is unavailable for photosynthesis at 1,000 m, while it is generally availa
 #### Step 19: Compare your evidence
 
 | Feature (name and identifier) | A: Red Sea, 5 m | B: Arabian Sea, 5 m | C: surface, 5 m | D: deep, 1,000 m |
-|-------------------------------|-----------------|---------------------|-----------------|------------------|
-| Taxonomic group 1             |                 |                     |                 |                  |
-| Taxonomic group 2             |                 |                     |                 |                  |
-| Functional annotation 1       |                 |                     |                 |                  |
-| Functional annotation 2       |                 |                     |                 |                  |
+|----|----|----|----|----|
+| Taxonomic group 1 |  |  |  |  |
+| Taxonomic group 2 |  |  |  |  |
+| Functional annotation 1 |  |  |  |  |
+| Functional annotation 2 |  |  |  |  |
 
 Use relative representation where available. If comparing annotation counts, divide a term's count by the total annotation hits in the same annotation system if that denominator is available. These percentages are not percentages of organisms or unique genes. Assembly-based profiles can also be influenced by assembly quality and recovery of genes. If comparable denominators or profiles are unavailable, compare qualitatively and record the limitation. Missing data are not zero counts.
 
