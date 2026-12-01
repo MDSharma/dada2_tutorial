@@ -1014,9 +1014,21 @@ saveRDS(ps.rare, "My_16S_phyloseq_clean.rds")
 
 We retain chloroplasts and other detected sequences for this exploratory exercise. A specifically bacterial research question might require further taxonomic filtering.
 
+::: {.callout-note title="Choose how to explore your results"}
+
+You have now completed the main DADA2 workflow and saved your phyloseq datasets. Step 15 is optional during this session. You can explore the same biological questions using either of these approaches:
+
+- **In R:** Continue to Step 15 for guided diversity and community composition plots.
+- **In your browser:** Open [Easy16S](https://shiny.migale.inrae.fr/app/easy16S), an interactive application for exploring phyloseq data without writing additional R code.
+
+For Easy16S, download `My_16S_phyloseq_environment.rds` from the Posit Files pane to your computer and upload it as a phyloseq RDS file in the app. For observed richness comparisons at a common read depth, use `My_16S_phyloseq_clean.rds` instead. If you are using the supplied worked datasets, the equivalent filenames do not have the `My_` prefix.
+
+You are welcome to use either approach or both. The aim is to understand your biological results, not to complete every R command. You can return to Step 15 after the session.
+:::
+
 ### Part II: Exploring our local marine communities
 
-#### Step 15: Visualise Diversity
+#### Step 15: Visualise Diversity (optional during this session)
 
 We will now explore three biological questions using the five environmental samples. The plots use sample IDs and readable descriptions so that you can connect the results to the earlier steps.
 
@@ -1207,7 +1219,7 @@ ggplot(composition, aes(x = Label, y = Proportion, fill = Group)) +
 
 Read proportions do not necessarily represent proportions of organisms. Differences in sampling, DNA extraction, amplification and sequencing can influence all three figures. These few samples are exploratory and are not sufficiently independently replicated to test location or sampling-method effects.
 
-You can also explore `My_16S_phyloseq_environment.rds` in the Shiny application introduced by your demonstrator. Use the rarefied file for comparisons of observed diversity at a common read depth.
+You can also explore the same datasets interactively using [Easy16S](https://shiny.migale.inrae.fr/app/easy16S), as described at the end of Step 14.
 
 ### Part III: Optional metagenomic data analysis (Tara Oceans)
 
