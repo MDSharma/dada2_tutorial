@@ -22,11 +22,13 @@ The emphasis is on understanding what the analyses achieve, why we undertake the
 
 ## Getting started
 
-**[Download the complete practical ZIP (approximately 11 MB)](https://raw.githubusercontent.com/MDSharma/dada2_tutorial/main/BIO246X_Subsampled_Data_Practical_02.zip)**
+**[Download the complete practical ZIP](https://raw.githubusercontent.com/MDSharma/dada2_tutorial/main/BIO246X_Subsampled_Data_Practical_02.zip)**
 
 1. Upload the ZIP file to your assigned University Posit server using the Upload option in the Files pane.
 2. Once extracted, open `BIO246X_Subsampled_Data/BIO246X.Qmd` and switch to Visual mode. Ask a demonstrator if the archive does not extract automatically.
 3. Work through the tutorial in order, using the green Run buttons to execute the R code chunks if you choose the interactive route. You do not need to render the document during the practical.
+
+Read the explanations before running each code chunk. Expand the **Understanding this code** boxes whenever you need additional guidance. You do not need to understand or memorise every R command.
 
 If the data path does not work, navigate to the extracted practical folder in the Files pane and select More > Set As Working Directory.
 
@@ -38,29 +40,34 @@ We recognise that everyone approaches learning differently. You are welcome to u
 |---|---|
 | [Complete practical ZIP](https://raw.githubusercontent.com/MDSharma/dada2_tutorial/main/BIO246X_Subsampled_Data_Practical_02.zip) | Recommended download for the Posit practical, containing the tutorial and supporting data. |
 | [Quarto tutorial (.Qmd)](BIO246X.Qmd) | Interactive analysis with explanations, executable R chunks and questions to think about. |
-| [Worked example (.html) — download](https://raw.githubusercontent.com/MDSharma/dada2_tutorial/main/BIO246X.html) | Open the saved HTML file in your browser to follow the worked analysis, inspect the outputs or copy R commands into your Console. If the link displays HTML source, use Save As or GitHub's download option. |
+| [Worked example (.html): download](https://raw.githubusercontent.com/MDSharma/dada2_tutorial/main/BIO246X.html) | Open the saved HTML file in your browser to follow the worked analysis, inspect the outputs or copy R commands into your Console. Code blocks are collapsed by default; select **Show R code** to expand them. If the link displays HTML source, use Save As or GitHub's download option. |
 | Precomputed R data (.rds), supplied in the ZIP | Explore the biological results without having to complete every computational step first. |
+| [Easy16S](https://shiny.migale.inrae.fr/app/easy16S) | Explore your own or the supplied phyloseq RDS datasets interactively in your browser, without additional R coding. |
 
 ## What we will investigate
 
-### Part I — From DNA sequences to biodiversity
+### Part I: From DNA sequences to biodiversity (Steps 1–14)
 
-Use DADA2 to process paired-end 16S amplicon reads from local marine environmental DNA (eDNA) and plankton samples collected around Mylor and Falmouth. Explore sequence quality, ASV inference, taxonomic assignment and the interpretation of positive and negative controls. Additional 18S and COI sequencing data are provided to illustrate the range of genetic markers available.
+Use DADA2 to process paired-end 16S amplicon reads from local marine environmental DNA (eDNA) and plankton samples collected around Mylor and Falmouth. The tutorial introduces FASTQ files, sequencing quality, paired-end reads, error correction, ASV inference, taxonomic assignment and experimental controls. At the end of Step 14, you will have combined your results into phyloseq objects for further exploration. Additional 18S and COI sequencing data are provided to illustrate the range of genetic markers available.
 
-### Part II — Exploring our local marine communities
+### Part II: Exploring our local marine communities (Step 15)
 
-Use phyloseq to investigate community composition, richness, Shannon diversity and similarities between samples. Consider how differences in sampling and processing might influence the patterns we observe.
+Explore diversity and community composition using either R or the [Easy16S application](https://shiny.migale.inrae.fr/app/easy16S). Consider how differences in sampling and processing might influence the patterns we observe.
 
-### Part III — Optional metagenomic data analysis
+Step 15 is optional during the practical session. You can use your own phyloseq objects or the supplied worked datasets, and return to the R analysis at your own pace.
 
-Explore publicly available shotgun metagenomic assembly results from the [Tara Oceans study MGYS00002008](https://www.ebi.ac.uk/metagenomics/studies/MGYS00002008/overview) in MGnify. This optional activity requires no additional R coding.
+To use Easy16S, download the relevant RDS file from the Posit Files pane to your computer and upload it to the application as a phyloseq RDS file.
+
+### Part III: Optional metagenomic data analysis (Steps 16–20)
+
+Spend 10–15 minutes exploring publicly available shotgun metagenomic assembly results from the [Tara Oceans study MGYS00002008](https://www.ebi.ac.uk/metagenomics/studies/MGYS00002008/overview) in MGnify. This optional activity requires no additional R coding.
 
 We will compare two pairs of samples, all analysed using MGnify V5:
 
 - Red Sea ([MGYA00590481](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590481)) and Arabian Sea ([MGYA00589055](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00589055)) surface seawater, both at 5 m.
 - Surface (5 m; [MGYA00590540](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590540)) and deep (1,000 m; [MGYA00590512](https://www.ebi.ac.uk/metagenomics/analyses/MGYA00590512)) seawater at Station TARA_056 in the Mozambique Channel.
 
-Explore the interactive Krona charts and functional annotations, and consider how environmental conditions relate to microbial identity and functional potential.
+Explore the interactive Krona charts to see which organisms are represented, and the GO Terms annotations to understand what they might be capable of doing. Consider how the environments might explain your observations. No additional R coding, downloads or calculations are required for this activity.
 
 ## How does this relate to your degree?
 
@@ -79,6 +86,7 @@ These resources are optional; you do not need to read them before starting.
 - [DADA2 documentation and tutorial](https://benjjneb.github.io/dada2/tutorial.html)
 - [Cutadapt documentation](https://cutadapt.readthedocs.io/)
 - [phyloseq](https://joey711.github.io/phyloseq/)
+- [Easy16S](https://shiny.migale.inrae.fr/app/easy16S)
 - [DADA2 taxonomic reference databases](https://benjjneb.github.io/dada2/training.html)
 - [MGnify](https://www.ebi.ac.uk/metagenomics) and [portal documentation](https://docs.mgnify.org/src/docs/portal.html)
 
@@ -87,4 +95,10 @@ These resources are optional; you do not need to read them before starting.
 The practical is designed for the assigned University Posit servers. The QMD checks for required R packages and installs missing packages where permissions allow. The SILVA 138.2 reference files are expected to be available under `/home2/BIO246X_taxa/`. If working elsewhere, see Step 13 of the tutorial for reference database download instructions and adjust the paths accordingly.
 
 Files beginning with `My_16S_phyloseq_` are generated during your own analysis; the supplied RDS files without the `My_` prefix are worked datasets.
+
+| Supplied dataset | Contents and purpose |
+|---|---|
+| `16S_phyloseq_raw.rds` | All seven samples, including controls. |
+| `16S_phyloseq_environment.rds` | Five environmental samples, without rarefaction. Useful for exploring community composition. |
+| `16S_phyloseq_clean.rds` | Five environmental samples rarefied to equal read depth. Useful for observed diversity comparisons at a common read depth. |
 
