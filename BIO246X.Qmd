@@ -346,6 +346,29 @@ local({
 
 Can you identify the read name, DNA sequence, separator and quality characters? The DNA and quality lines should contain the same number of characters. The next step turns these quality characters into a plot across many reads.
 
+::: {.callout-note}
+## A real example of paired-end reads
+
+Here are two reads from our sequencing data, sharing the same cluster identifier. The number immediately after the identifier distinguishes the two sequencing directions (R1 and R2).
+
+```text
+@VL00855:28:AAGLNTFM5:1:1101:44798:1549 1:N:0:ACAGCGACCA+AGAGCTCCTG
+@VL00855:28:AAGLNTFM5:1:1101:44798:1549 2:N:0:ACAGCGACCA+AGAGCTCCTG
+```
+
+Both reads contain 250 bases. To compare them, we need to reverse-complement R2: reverse its order and swap A with T, and C with G. The best ungapped end-to-end overlap in this example spans 247 bases, of which 244 agree. Here are the first 45 positions of the alignment (`|` = agreement, `*` = disagreement):
+
+```text
+R1     TACATAGGGTGCGAGCGTTAATCGGATTTACTGGGCGTAAAGCGT
+          |*|||||*||||||||||||||||||||||||||*|||||||
+R2 RC     AGAGGGTACGAGCGTTAATCGGATTTACTGGGCGGAAAGCGT
+```
+
+The three disagreements occur at positions 5, 11 and 38 of the aligned fragment. The expected fragment length is 250 + 250 − 247 = 253 bp.
+
+**Stop and think:** Which base is correct at each disagreement? Can we tell from these two reads alone? Quality scores can help us assess confidence, but DADA2 also uses evidence from many reads to infer true sequence variants before attempting to merge them. This particular raw pair is not guaranteed to merge successfully; the 253 bp length is an inferred span, not a confirmed merged sequence.
+:::
+
 #### Step 5: Check Read Quality
 
 ::: callout-note
@@ -615,6 +638,8 @@ The blank has very few reads, so fewer unique sequences and inferred ASVs are pl
 :::
 
 #### Step 9: Merge Paired Reads
+
+Remember the real 250 bp read pair shown before Step 5: although the overlap spans 247 bases, three positions disagree. Denoising takes place before merging, and DADA2's default merging settings require an exact overlap after denoising. Not every pair will merge.
 
 ::: callout-note
 **What:** Combine forward and reverse reads into full sequences.\
