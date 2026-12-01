@@ -254,6 +254,18 @@ metadata <- tibble::tribble(
 # Convert to data.frame and set row names = SampleID
 metadata_df <- as.data.frame(metadata)
 rownames(metadata_df) <- metadata_df$SampleID
+
+# Keep the original identifiers and aliases; add readable labels.
+sample_labels <- c(
+  A1 = "A1: Blank",
+  A2 = "A2: Mylor eDNA",
+  A3 = "A3: Falmouth eDNA",
+  A4 = "A4: Falmouth plankton",
+  A5 = "A5: Mylor supernatant",
+  A6 = "A6: Mylor pellet",
+  POS = "POS: Positive control"
+)
+metadata_df$Label <- unname(sample_labels[metadata_df$SampleID])
 metadata_df
 
 ```
@@ -867,23 +879,33 @@ A short 16S region may be shared by multiple species, and reference databases do
 
 #### Step 14: Create a Phyloseq Object
 
+We have finished processing the DNA sequences. Now we can bring the results together and start asking biological questions.
+
+##### Step 14A: Bring our data together
+
 ::: callout-note
-**What:** Combine ASV table, taxonomy, and metadata into one object.\
-**Why:** Enables easy visualization and statistical analysis.\
-**Key term:** *Phyloseq* = an R package for microbiome data integration.
+**What:** Combine sequence counts, taxonomy and sample information.\
+**Why:** We need all three to compare communities.\
+**Key term:** *Phyloseq* = an R package for working with microbiome data.
 :::
 
-Now we will move on to creating a phyloseq object for easier downstream analysis and visualization. Few species assignments were made, both because it is often not possible to make unambiguous species assignments from subsegments of the 16S gene, and because many environmental bacteria are not represented in the reference database.
+| Information | R object | What it tells us |
+|---|---|---|
+| ASV counts | `seqtab.nochim` | How many reads of each sequence were detected in each sample? |
+| Taxonomy | `taxa` | Which organisms might the sequences represent? |
+| Sample information | `metadata_df` | Where did the samples come from? |
+
+These three tables are combined into one phyloseq object called `ps`. The sample IDs and original aliases are retained, along with readable labels for our plots.
 
 ::: {.callout-note collapse="true" title="Understanding this code"}
 
-**Input:** `seqtab.nochim`, `taxa` and `metadata_df`.
+**Input:** The ASV count table, taxonomy and sample metadata.
 
-**What R does:** Combines sequence counts, taxonomic labels and sample information into one linked object.
+**What R does:** Combines the three linked tables.
 
-**Output:** `ps`, containing seven samples, including controls.
+**Output:** A phyloseq object called `ps`.
 
-**What to look for:** Check that sample names match the metadata.
+**What to look for:** Seven samples, including the blank and positive control.
 :::
 
 ```{r phyloseq_object}
@@ -894,34 +916,45 @@ ps <- phyloseq(
   sample_data(metadata_df)                           # <-- this adds your metadata
 )
 
-# Quick checks
-ps                    # should show "sample_data() 7 x 3" or similar
-sample_names(ps)      # should show A1, A2, ... POS
-sample_data(ps)       # nicely displays your metadata
-head(sample_data(ps)$Alias)
+# Check the combined object and its sample information.
+ps
+sample_data(ps)
 ```
 
-::: callout-tip
-**Tip:** Think about why this matters for your data. Do you see all the samples that you should be seeing? Are you missing any?
-:::
-
-If you would prefer to explore the downstream analyses using the supplied worked dataset, you can load the precomputed phyloseq object using the following command. Run it in the Console after loading the packages in Step 1, then continue below (skip this command if you wish to use the `ps` object you have already created):
+If you would prefer to explore the downstream analyses using the supplied worked dataset, load the precomputed phyloseq object using the following command in the Console after loading the packages in Step 1. Skip this command if you already created `ps`.
 
 ``` r
 ps <- readRDS("16S_phyloseq_raw.rds")
 ```
 
-First inspect our controls. A blank is used to detect possible contamination; a positive control helps assess whether the workflow recovers expected organisms. We do not know from these data alone whether every sequence in the blank is a contaminant in other samples.
+The next chunk adds the readable labels to the phyloseq metadata. This also works with the previously supplied RDS file, which may not contain the new Label column.
+
+```{r add_sample_labels}
+sample_labels <- c(
+  A1 = "A1: Blank",
+  A2 = "A2: Mylor eDNA",
+  A3 = "A3: Falmouth eDNA",
+  A4 = "A4: Falmouth plankton",
+  A5 = "A5: Mylor supernatant",
+  A6 = "A6: Mylor pellet",
+  POS = "POS: Positive control"
+)
+sample_data(ps)$Label <- unname(sample_labels[sample_names(ps)])
+```
+
+##### Step 14B: Check our controls
+
+The blank (A1) helps us detect possible contamination. The positive control (POS) helps us check whether expected organisms or sequences were recovered.
 
 ::: {.callout-note collapse="true" title="Understanding this code"}
 
-**Input:** The combined phyloseq object.
+**Input:** The phyloseq object with all seven samples.
 
-**What R does:** Identifies controls and lists ASVs detected in the blank, their counts and taxonomic labels.
+**What R does:** Displays control read totals and the counts and identities of variants detected in the blank.
 
-**Output:** Control read totals and tables of blank-associated variants.
+**Output:** Tables showing the controls and blank-associated sequences.
 
-**What to look for:** A sequence in the blank is a warning to investigate, not an instruction to remove it everywhere.
+**What to look for:** Reads in the blank flag possible contamination, but do not prove that the same sequences in environmental samples are contaminants.
 :::
 
 ```{r inspect_controls}
@@ -935,41 +968,30 @@ counts[, blank.asvs, drop = FALSE]
 tax_table(ps)[blank.asvs, , drop = FALSE]
 ```
 
-**Stop and think:** Would you remove all ASVs detected in the blank? What would you need to know about the positive control to assess whether it worked as expected?
+**Stop and think:** Why might we find DNA in the blank?
 
 ::: {.callout-tip collapse="true" title="Suggested answer"}
 
-**Negative control**
-
-Not necessarily. An ASV detected in the blank may also be present in environmental samples. Its presence in the blank could be due to contamination during sampling, DNA extraction, PCR or sequencing, but it could genuinely occur in the environmental samples too. Removing every ASV detected in the blank could therefore result in the loss of genuine biological information.
-
-Look at the counts and taxonomic assignments above. Ideally, we would include multiple negative controls and examine the distribution and abundance of potentially contaminating ASVs across our samples before deciding whether to remove them.
-
-**Positive control**
-
-To assess whether our positive control worked as expected, we need to know which organisms or DNA sequences it originally contained.
-
-We could then compare our observed results with the expected composition:
-
-- Did we detect the organisms we expected?
-- Were any expected organisms missing?
-- Did we detect unexpected organisms?
-- If expected relative abundances were known, how closely did our results match them, bearing in mind that amplification and sequencing can introduce biases?
-
-Simply obtaining a large number of sequencing reads from a positive control does not necessarily mean that the analysis was successful.
+Contamination can occur during sampling, extraction, PCR or sequencing. A sequence detected in the blank may also genuinely occur in environmental samples, so we do not automatically remove it from every sample. To assess the positive control, we would need to know which organisms or sequences it was expected to contain. A large read count alone does not establish success.
 :::
 
-Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
+##### Step 14C: Prepare our ecological data
+
+We exclude both controls from the ecological comparisons but retain them in the original dataset. This is not a contamination correction.
+
+Samples can contain different numbers of reads. If we examine more reads from one sample, we may detect more ASVs simply because we have looked harder. For our diversity comparisons, we randomly subsample each environmental sample to the same number of reads. This is called *rarefaction*.
+
+For example, if three samples contain 5,000, 3,000 and 2,000 reads, rarefaction to 2,000 reads gives each sample the same read count. Some information is discarded, so rarefaction is not necessary for every type of analysis.
 
 ::: {.callout-note collapse="true" title="Understanding this code"}
 
-**Input:** The combined phyloseq object.
+**Input:** The phyloseq object with all seven samples.
 
-**What R does:** Excludes the controls from ecological comparisons, removes empty ASVs and subsamples the environmental libraries to a common read depth.
+**What R does:** Removes the controls from ecological comparisons and subsamples the five environmental samples to equal read depth.
 
-**Output:** Three RDS files: raw, environmental and rarefied.
+**Output:** Three saved phyloseq datasets.
 
-**What to look for:** Five environmental samples remain; rarefied samples have equal totals. The raw object retains the controls.
+**What to look for:** The rarefied samples have equal read counts. The original dataset retains the controls.
 :::
 
 ```{r save_phyloseq}
@@ -984,116 +1006,208 @@ saveRDS(ps.environment, "My_16S_phyloseq_environment.rds")
 saveRDS(ps.rare, "My_16S_phyloseq_clean.rds")
 ```
 
-Rarefaction randomly subsamples reads without replacement to a common depth. It discards information but illustrates diversity at comparable sampling effort. It is not required for every analysis. Which sample loses most reads? Which might lose rare ASVs?
+| Saved file | What it contains |
+|---|---|
+| `My_16S_phyloseq_raw.rds` | All seven samples, including controls |
+| `My_16S_phyloseq_environment.rds` | Five environmental samples, without rarefaction |
+| `My_16S_phyloseq_clean.rds` | Five environmental samples, with equal read counts |
 
-::: {.callout-tip collapse="true" title="Suggested answer"}
-
-Rarefaction discards more reads from larger libraries, and rare ASVs may disappear by chance. Compare the sample counts above to identify which sample loses the most reads.
-:::
+We retain chloroplasts and other detected sequences for this exploratory exercise. A specifically bacterial research question might require further taxonomic filtering.
 
 ### Part II: Exploring our local marine communities
 
 #### Step 15: Visualise Diversity
 
-::: callout-note
-**What:** Plot alpha diversity (richness) and beta diversity (community similarity).\
-**Why:** Reveals ecological patterns and sample differences.\
-**Key term:** *Alpha diversity* = diversity within a sample; *Beta diversity* = differences between samples.
-:::
+We will now explore three biological questions using the five environmental samples. The plots use sample IDs and readable descriptions so that you can connect the results to the earlier steps.
 
-Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
+First run this short setup chunk. It prepares the labels, colours and figure appearance used in the next three plots.
 
-::: {.callout-note collapse="true" title="Understanding this code"}
-
-**Input:** The environmental and rarefied phyloseq objects.
-
-**What R does:** Calculates diversity and dissimilarity, then draws three ecological plots.
-
-**Output:** Richness/Shannon plots, a PCoA ordination and a phylum composition plot.
-
-**What to look for:** Use the figure guide below; interpret sample patterns rather than memorising plotting syntax.
-:::
-
-**Figure guide**
-
-| Figure | How to read it |
-|---|---|
-| Alpha diversity | Each plotted point represents one sample; the x-axis lists sample names and the y-axis gives Observed ASVs or Shannon diversity. Higher observed values mean more detected sequence variants, not necessarily more species. |
-| Beta diversity (PCoA) | Each point is a sample. Nearby points generally represent more similar communities according to Bray–Curtis dissimilarity. The axes are calculated coordinates, not measured environmental variables. |
-| Community composition | Each bar represents a sample; colours indicate phyla and segment heights show proportions of reads. Read proportions are not necessarily proportions of organisms. |
-
-For all plots, use the legend to identify colours. Similarity or differences in these few samples are exploratory, not evidence of a replicated treatment effect.
-
-```{r basic_visualisation}
-#| fig-width: 10
-#| fig-height: 7
+```{r diversity_plot_setup}
 library(ggplot2)
-theme_set(theme_bw(base_size = 12))
 
-# Use readable sample labels and a colour-blind-friendly palette.
-sample_labels <- c(
-  eFB2 = "eFB2", eMy1 = "eMy1", plFB1C = "plFB1C",
-  plMyl_1D_pellet = "plMyl_1D\npellet",
-  plMyl_1D_super = "plMyl_1D\nsuper"
-)
+# Use the same sample order and readable labels in every plot.
+sample_order <- unname(sample_labels[c("A2", "A3", "A4", "A5", "A6")])
+sample_labels_wrapped <- sub(": ", ":\n", sample_order, fixed = TRUE)
+sample_labels_wrapped <- sub("Mylor supernatant", "Mylor\nsupernatant",
+                             sample_labels_wrapped, fixed = TRUE)
+sample_labels_wrapped <- sub("Falmouth plankton", "Falmouth\nplankton",
+                             sample_labels_wrapped, fixed = TRUE)
+
+# Apply labels even when using older precomputed phyloseq datasets.
+sample_data(ps.rare)$Label <- factor(
+  unname(sample_labels[sample_names(ps.rare)]), levels = sample_order)
+sample_data(ps.environment)$Label <- factor(
+  unname(sample_labels[sample_names(ps.environment)]), levels = sample_order)
+
 sample_colours <- c(
   eDNA = "#0072B2", plankton = "#E69F00",
   plankton_pellet = "#009E73", plankton_supernatant = "#CC79A7"
 )
+sample_type_labels <- c(
+  eDNA = "eDNA", plankton = "Plankton",
+  plankton_pellet = "Plankton pellet",
+  plankton_supernatant = "Plankton supernatant"
+)
+sample_colour_scale <- function() {
+  scale_colour_manual(values = sample_colours, labels = sample_type_labels)
+}
+sample_x_scale <- function() {
+  scale_x_discrete(limits = sample_order, labels = sample_labels_wrapped)
+}
+theme_set(theme_bw(base_size = 12) +
+  theme(legend.position = "bottom", legend.title = element_blank(),
+        plot.margin = margin(10, 15, 15, 15),
+        axis.text.x = element_text(size = 10)))
+```
 
-# 1a. Alpha diversity (richness and Shannon)
-plot_richness(ps.rare, x = "Alias", color = "Type", measures = c("Observed", "Shannon")) +
-  scale_x_discrete(labels = function(x) unname(sample_labels[x])) +
-  scale_colour_manual(values = sample_colours) +
+##### Step 15A: Alpha diversity
+
+**Biological question: How diverse is each sample?**
+
+Alpha diversity describes diversity within a sample. We will use two measures:
+
+- **Observed ASVs:** How many different sequence variants were detected?
+- **Shannon diversity:** Takes account of both the number of variants and how evenly reads are distributed among them.
+
+Imagine two communities with four groups each. One has read proportions of 25%, 25%, 25% and 25%; the other has 85%, 5%, 5% and 5%. Both have the same richness, but the first has higher Shannon diversity because its reads are more evenly distributed.
+
+::: {.callout-note collapse="true" title="Understanding this code"}
+
+**Input:** The rarefied phyloseq dataset.
+
+**What R does:** Calculates Observed richness and Shannon diversity for each sample.
+
+**Output:** Two panels showing diversity within samples.
+
+**What to look for:** Each point represents a sample. Higher values indicate higher diversity according to that measure.
+:::
+
+```{r alpha_diversity}
+#| fig-width: 10
+#| fig-height: 5.5
+plot_richness(ps.rare, x = "Label", color = "Type",
+              measures = c("Observed", "Shannon")) +
+  sample_x_scale() +
+  sample_colour_scale() +
   scale_y_continuous(limits = c(0, NA)) +
-  labs(title = "Alpha diversity - diversity within each sample", x = NULL) +
-  theme(axis.text.x = element_text(size = 10),
-        legend.position = "bottom",
-        legend.title = element_blank(),
-        plot.margin = margin(10, 15, 15, 15)) +
+  labs(title = "Alpha diversity: diversity within each sample", x = NULL) +
   guides(colour = guide_legend(nrow = 2))
+```
 
-# 1b. Beta diversity (which samples have similar communities?)
+**Stop and think:** Which sample has the highest diversity? Do both measures give the same answer?
+
+Remember that an ASV is a sequence variant, not necessarily a species.
+
+##### Step 15B: Beta diversity
+
+**Biological question: Which samples contain similar communities?**
+
+Beta diversity describes differences between communities. Here we use Bray-Curtis dissimilarity to compare ASV counts and principal coordinates analysis (PCoA) to represent those differences in two dimensions.
+
+Each point represents one sample. Points closer together generally represent more similar communities; points farther apart generally represent more different communities. The axes are calculated coordinates, not measurements of temperature, depth or other environmental conditions.
+
+::: {.callout-note collapse="true" title="Understanding this code"}
+
+**Input:** The rarefied phyloseq dataset.
+
+**What R does:** Calculates dissimilarities between samples and represents them in an ordination.
+
+**Output:** A scatter plot with one point per sample.
+
+**What to look for:** Focus on the distances between points rather than the absolute axis values.
+:::
+
+```{r beta_diversity}
+#| fig-width: 10
+#| fig-height: 6
 ord <- ordinate(ps.rare, method = "PCoA", distance = "bray")
 
 plot_ordination(ps.rare, ord, color = "Type") +
   geom_point(size = 3.5) +
   ggrepel::geom_text_repel(
-    aes(label = Alias), colour = "black", size = 3.5,
+    aes(label = Label), colour = "black", size = 3.5,
     seed = 42, box.padding = 0.5, point.padding = 0.3,
     max.overlaps = Inf, min.segment.length = 0
   ) +
-  scale_colour_manual(values = sample_colours) +
-  scale_x_continuous(expand = expansion(mult = 0.18)) +
-  scale_y_continuous(expand = expansion(mult = 0.12)) +
-  labs(title = "Beta diversity - similarity between samples",
+  sample_colour_scale() +
+  scale_x_continuous(expand = expansion(mult = 0.22)) +
+  scale_y_continuous(expand = expansion(mult = 0.16)) +
+  labs(title = "Beta diversity: similarity between samples",
        subtitle = "Bray-Curtis dissimilarity (PCoA)") +
-  theme(legend.position = "bottom",
-        legend.title = element_blank(),
-        plot.margin = margin(10, 15, 15, 15)) +
   guides(colour = guide_legend(nrow = 2))
-
-# 2. Community composition (what phyla are there?)
-# First combine to Phylum level
-ps.phylum <- tax_glom(ps.environment, taxrank = "Phylum", NArm = FALSE)
-ps.phylum.rel <- transform_sample_counts(ps.phylum, function(x) x/sum(x))   # relative abundance
-
-plot_bar(ps.phylum.rel, fill = "Phylum") +
-  facet_wrap(~ Alias, scales = "free_x", ncol = 6) +
-  theme(legend.position = "bottom") +
-  labs(title = "Which phyla are represented in each sample?")
 ```
 
-::: callout-tip
-**Stop and think:** Compare the Mylor and Falmouth eDNA samples, and the Mylor plankton pellet and supernatant. Which samples are most similar? Could sampling method, centrifugation, extraction or sequencing bias explain differences? Observed richness counts ASVs; Shannon diversity also reflects their relative representation. Read proportions are not organism proportions. These few samples are not independently replicated sufficiently to test location or sampling-method effects; treat the plots as exploratory.
+**Stop and think:** Which two samples appear most similar?
+
+##### Step 15C: Community composition
+
+**Biological question: Which microbial groups are represented in each sample?**
+
+We will group ASVs by phylum, a broad taxonomic category, and compare the proportions of reads assigned to each group. We use the environmental dataset before rarefaction so that all retained reads contribute to the plot.
+
+To keep the figure readable, we show the ten most represented assigned phyla (ranked by the sum of their relative read proportions across samples). Remaining assigned phyla are grouped as Other phyla, and reads without a phylum assignment are shown as Unassigned. This only changes the display; no reads or ASVs are removed from the underlying dataset.
+
+::: {.callout-note collapse="true" title="Understanding this code"}
+
+**Input:** The unrarefied environmental phyloseq dataset.
+
+**What R does:** Converts counts into proportions, combines reads by phylum and groups less represented phyla for display.
+
+**Output:** A stacked bar plot showing relative read proportions.
+
+**What to look for:** Each bar is one sample; each colour represents a taxonomic group.
 :::
 
-Explore `My_16S_phyloseq_environment.rds` in the Shiny application introduced by your demonstrator. Use the rarefied file for comparing observed diversity at a common depth. Which marker would you choose for animal diet (COI or another animal marker), eukaryotic plankton (18S), or bacterial communities (16S)? Why would no single marker capture all biodiversity?
+```{r community_composition}
+#| fig-width: 10
+#| fig-height: 7
+# Convert ASV counts to relative read proportions.
+ps.rel <- transform_sample_counts(ps.environment, function(x) x / sum(x))
 
-::: {.callout-tip collapse="true" title="Suggested answer"}
+# Summarise by phylum, keeping unassigned reads.
+composition <- psmelt(ps.rel) %>%
+  mutate(Phylum = as.character(Phylum),
+         Phylum = if_else(is.na(Phylum) | trimws(Phylum) == "",
+                          "Unassigned", Phylum)) %>%
+  group_by(Label, Phylum) %>%
+  summarise(Proportion = sum(Abundance), .groups = "drop")
 
-Observed richness counts detected ASVs; Shannon also reflects evenness. Nearby points in the ordination indicate more similar communities according to the chosen distance. Differences may arise from ecology or sampling and processing, and the limited replication prevents causal conclusions. Marker choice depends on the target organisms; no one marker captures all biodiversity.
-:::
+# Keep the ten most represented assigned phyla in the figure.
+top_phyla <- composition %>%
+  filter(Phylum != "Unassigned") %>%
+  group_by(Phylum) %>%
+  summarise(Total = sum(Proportion), .groups = "drop") %>%
+  arrange(desc(Total), Phylum) %>%
+  slice_head(n = 10) %>%
+  pull(Phylum)
+
+composition <- composition %>%
+  mutate(Group = case_when(
+    Phylum == "Unassigned" ~ "Unassigned",
+    Phylum %in% top_phyla ~ Phylum,
+    TRUE ~ "Other phyla"
+  )) %>%
+  group_by(Label, Group) %>%
+  summarise(Proportion = sum(Proportion), .groups = "drop") %>%
+  mutate(Group = factor(Group,
+                        levels = c(top_phyla, "Other phyla", "Unassigned")))
+
+# Draw one stacked bar per sample.
+ggplot(composition, aes(x = Label, y = Proportion, fill = Group)) +
+  geom_col(width = 0.75) +
+  sample_x_scale() +
+  scale_y_continuous(labels = scales::label_percent(),
+                     breaks = seq(0, 1, 0.25)) +
+  labs(title = "Community composition: which phyla are represented?",
+       x = NULL, y = "Relative read proportion", fill = "Phylum") +
+  guides(fill = guide_legend(ncol = 3))
+```
+
+**Stop and think:** Which groups account for the largest proportions of reads, and do these groups differ between samples?
+
+Read proportions do not necessarily represent proportions of organisms. Differences in sampling, DNA extraction, amplification and sequencing can influence all three figures. These few samples are exploratory and are not sufficiently independently replicated to test location or sampling-method effects.
+
+You can also explore `My_16S_phyloseq_environment.rds` in the Shiny application introduced by your demonstrator. Use the rarefied file for comparisons of observed diversity at a common read depth.
 
 ### Part III: Optional metagenomic data analysis (Tara Oceans)
 
