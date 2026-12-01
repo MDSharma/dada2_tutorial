@@ -88,7 +88,7 @@ The aim is to understand what each stage of the analysis achieves, why it is nec
 | 13 | Identify organisms | Taxonomic assignments |
 | 14–15 | Explore biodiversity | Combined phyloseq datasets and ecological plots |
 
-#### Reading R code — a few things to know
+#### Reading R code: a few things to know
 
 You do not need to understand every line of R to follow this practical. Focus on what information goes into each step, what happens to it, and what the result means.
 
@@ -131,7 +131,7 @@ Merged sequence:    |--------------------------|
 
 The overlap lets us reconstruct the marker sequence rather than treating the two ends as independent organisms. This sketch is not to scale.
 
-### Starting point
+#### Starting point
 
 This workflow assumes that your sequencing data meets certain criteria:
 
@@ -155,8 +155,7 @@ This workflow assumes that your sequencing data meets certain criteria:
 
 The required packages should already be available on the University Posit servers. The following chunk checks them and installs only those that are missing. If you are working on your own computer, installation may take a while. On a shared server, ask a demonstrator if installation fails; do not attempt a system-wide upgrade.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The list of required R packages.
 
@@ -198,8 +197,7 @@ message("All required analysis packages are available.")
 
 ##### Step 1B: Load packages
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Installed packages.
 
@@ -224,14 +222,13 @@ THREADS <- 2 # Shared Posit server: increase only if advised by a demonstrator
 
 ::: callout-note
 **What:** Create a metadata table describing each sample (e.g., type, alias).\
-**Why:** Metadata links your sequence data to experimental context—essential for interpreting results later.\
+**Why:** Metadata links your sequence data to experimental context, which is essential for interpreting results later.\
 **Key term:** *Metadata* = “data about data,” such as sample origin or treatment.
 :::
 
 Now we will create a metadata table that will help remind us of the information associated with each sample. In this case, we are creating it manually so you get to learn how to do this manually. However, you could equally import this information from a table that you have created elsewhere for your own needs (process not shown here).
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Seven sample IDs and their descriptions.
 
@@ -273,8 +270,7 @@ Now, we will identify and define the following path variable so that it points t
 
 In this example, we will use `./subsampled/16S` as the path of the folder where all of our 16S fastq files are.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The folder containing 16S files.
 
@@ -309,8 +305,7 @@ If the packages loaded successfully loaded and all your files are listed above, 
 
 Note here that we are only working with the 16S data. However, the way this code is written, would allow you to process data from multiple markers within the script.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The filenames listed in Step 3.
 
@@ -348,8 +343,7 @@ local({
 
 Can you identify the read name, DNA sequence, separator and quality characters? The DNA and quality lines should contain the same number of characters. The next step turns these quality characters into a plot across many reads.
 
-::: {.callout-note}
-## A real example of paired-end reads
+::: {.callout-note title="A real example of paired-end reads"}
 
 Here are two reads from our sequencing data, sharing the same cluster identifier. The number immediately after the identifier distinguishes the two sequencing directions (R1 and R2).
 
@@ -381,8 +375,7 @@ The three disagreements occur at positions 5, 11 and 38 of the aligned fragment.
 
 We start by visualizing the quality profiles of the forward reads for 4 of our samples. Feel free to adjust the range from 1-7 to see the other samples as well.:
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** `fnFs[1:4]`: the first four forward FASTQ file paths.
 
@@ -419,8 +412,7 @@ The forward reads seem to be of good quality. We will truncate the forward reads
 
 Now we visualize the quality profile of the reverse reads:
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** `fnRs[1:4]`: the first four reverse FASTQ file paths.
 
@@ -439,8 +431,7 @@ The reverse reads are of a similar quality, especially at the end, which is comm
 
 Try adding `+ xlim(100, 280)` to the above code to visualise the tail of the reads better.
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 A1 is a negative control, so little or no target DNA is expected. A2 may have contained less recoverable DNA, or extraction or amplification may have been less efficient. The files are subsampled, so counts do not establish original yield. Read quantity and base-call quality are different: a small library can contain high-quality reads.
 :::
@@ -455,8 +446,7 @@ A1 is a negative control, so little or no target DNA is expected. A2 may have co
 
 Let's tell R to create a new directory called `filtered` and then add each filtered file into that directory.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Sample names and the original data folder.
 
@@ -477,8 +467,7 @@ names(filtRs) <- sample.names
 
 We’ll use standard filtering parameters: `maxN=0` (DADA2 requires no Ns), `truncQ=2`, `rm.phix=TRUE` and `maxEE=2`. The `maxEE` parameter sets the maximum number of “expected errors” allowed in a read, which is [a better filter than simply averaging quality scores](https://academic.oup.com/bioinformatics/article/31/21/3476/194979).
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Original FASTQ files, output paths and filtering settings.
 
@@ -498,8 +487,7 @@ out
 
 Which sample loses the largest proportion of reads? Why might different samples behave differently?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Compare filtered / input for each sample, rather than absolute losses. Differences may reflect read length, base quality or expected errors; inspect the profiles before deciding why.
 :::
@@ -514,8 +502,7 @@ Compare filtered / input for each sample, rather than absolute losses. Differenc
 
 The DADA2 algorithm depends on a parametric error model and every amplicon dataset has a slightly different error rate. The `learnErrors` of Dada2 learns the error model from the data and will help DADA2 to fits its method to your data.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Filtered forward and reverse FASTQ files.
 
@@ -537,8 +524,7 @@ system.time({
 
 Then we visualise the estimated error rates - the error rates for each possible base transition (A→C, A→G, …) are shown. Points are the observed error rates for each consensus quality score. The black line shows the estimated error rates after convergence of the machine-learning algorithm. The red line shows the error rates expected under the nominal definition of the Q-score if the illumina Q-scores were 100% correct.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The two fitted error models.
 
@@ -563,8 +549,7 @@ We judge the goodness-of-fit by looking to check that the black line and black d
 **Important:** This question helps you interpret your results correctly. Are the estimated error rates (black line) a good fit to the observed rates (points), and does the error rate drop with increased quality as expected?
 :::
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Observed error frequencies should generally decline as quality increases, and the fitted curves should broadly follow the observations. Sparse observations can be noisy; a perfect fit is not expected.
 :::
@@ -579,8 +564,7 @@ Observed error frequencies should generally decline as quality increases, and th
 
 We are now ready to apply the core sample inference algorithm to the filtered and trimmed sequence data.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Cleaned reads and the fitted error models.
 
@@ -598,8 +582,7 @@ dadaRs <- dada(filtRs, err=errR, multithread = THREADS)
 
 Let's inspect the returned `dada-class` object:
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Inferred sequence objects.
 
@@ -633,8 +616,7 @@ DADA2 groups identical reads (dereplication), retaining their abundance and qual
 **Tip:** Think about why this matters for your data. What do you think these numbers would look like for sample 1?
 :::
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 The blank has very few reads, so fewer unique sequences and inferred ASVs are plausible. Inspect dadaFs\[\[1\]\] and dadaRs\[\[1\]\] to check. Any detected variants warrant consideration of contamination or background DNA.
 :::
@@ -651,8 +633,7 @@ Remember the real 250 bp read pair shown before Step 5: although the overlap spa
 
 We now merge the forward and reverse reads together to obtain the full denoised sequences. Merging is performed by aligning the denoised forward reads with the reverse-complement of the corresponding denoised reverse reads, and then constructing the merged “contig” sequences. By default, merged sequences are only output if the forward and reverse reads overlap by at least 12 bases, and are identical to each other in the overlap region (but these conditions can be changed via function arguments).
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Inferred forward/reverse sequences and their paired filtered files.
 
@@ -673,8 +654,7 @@ head(mergers[[4]])
 **Tip:** Think about why this matters for your data. A DADA2 denoised read refers to a sequence that has been processed by the DADA2 algorithm to remove sequencing errors and distinguish true biological variants (called ASVs – Amplicon Sequence Variants) from noise.
 :::
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Merging requires sufficient matching overlap. Reads that are too short after trimming, or disagree in the overlap, can fail to merge.
 :::
@@ -689,8 +669,7 @@ Merging requires sufficient matching overlap. Reads that are too short after tri
 
 We can now construct an amplicon sequence variant table (ASV) table, a higher-resolution version of the OTU table produced by traditional methods.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Merged sequences from all samples.
 
@@ -723,8 +702,7 @@ table(nchar(getSequences(seqtab)))
 **Important:** Most merged sequences in this dataset are around 253 bp, as expected for the primer-trimmed V4 region. Correct merging reconstructs the original fragment; it does not add extra bases. Unexpected lengths may reflect non-specific amplification, residual technical sequences, biological length variation or artefacts. For this dataset we retain 250–260 bp. This is not a universal filter for all markers. What might an excessively narrow filter remove?
 :::
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The merged sequence table.
 
@@ -745,8 +723,7 @@ seqtab <- seqtab[, nchar(getSequences(seqtab)) %in% 250:260]   # keep only 250�
 table(nchar(getSequences(seqtab)))
 ```
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 A narrow size filter can remove genuine marker variants with biological insertions or deletions, even when it successfully removes artefacts.
 :::
@@ -761,8 +738,7 @@ A narrow size filter can remove genuine marker variants with biological insertio
 
 In the context of DADA2, a chimera is an artifact sequence formed during PCR amplification when two different parent DNA fragments are combined into one hybrid sequence. This happens because the polymerase sometimes switches templates mid-extension, creating a sequence that doesn’t exist in nature but looks like a mix of two real sequences. They inflate diversity estimates by introducing false ASV and can mislead taxonomic assignment, since the hybrid may partially match two different taxa.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The length-filtered ASV count table.
 
@@ -786,8 +762,7 @@ c(ASVs_removed_percent = 100 * (1 - ncol(seqtab.nochim)/ncol(seqtab)),
 
 Compare the percentage of ASVs removed with the percentage of reads removed. Why might they differ? The consensus method uses evidence across samples to identify chimeras.
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 ASVs count distinct sequences, while reads count their occurrences. Removing a few highly abundant chimeras can remove many reads, whereas removing many rare chimeras may remove few.
 :::
@@ -802,8 +777,7 @@ ASVs count distinct sequences, while reads count their occurrences. Removing a f
 
 Let's see how many reads made it through each step in the pipeline so far. This allows us to identify any steps where there may have been significant read loss.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Counts collected from earlier stages.
 
@@ -827,8 +801,7 @@ round(100 * track[, "nonchim"] / track[, "input"], 1)
 
 Which sample retained the largest fraction? Where were reads lost? Forward and reverse denoising are parallel steps. Are reads in the blank a concern?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Use the retention percentages printed above to identify the highest-retention sample. Compare the stages, remembering forward and reverse denoising happen in parallel. Reads in the blank flag possible contamination, but do not establish that every matching environmental read is contamination.
 :::
@@ -843,8 +816,7 @@ Use the retention percentages printed above to identify the highest-retention sa
 
 We will assign taxonomy to the non-chimeric ASVs using the SILVA reference database (v138.2) formatted for DADA2. We have already downloaded this reference onto the servers so you do not need to re-download it right now. However, if you were running this tutorial on your own laptop (using R or RStudio on your laptop), make sure you have downloaded the reference file from <https://zenodo.org/records/14169026> and adjusted the paths below.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** Non-chimeric ASV sequences and SILVA reference files.
 
@@ -891,8 +863,7 @@ if ("Species" %in% colnames(taxa)) {
 
 What does that show you? This only shows the taxonomic names assigned to each ASV, but it doesn't tell you which genera (or species) are abundant or in which samples they occur. How would you go about seeing what's in which sample? Why are many ASVs not assigned to species? Can you explain why a bacterial marker might also detect chloroplasts?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 A short 16S region may be shared by multiple species, and reference databases do not contain every organism. Chloroplasts evolved from cyanobacterial ancestors, so bacterial primers can amplify chloroplast 16S DNA. Combine taxonomy with the ASV count table to see representation in each sample.
 :::
@@ -907,8 +878,7 @@ A short 16S region may be shared by multiple species, and reference databases do
 
 Now we will move on to creating a phyloseq object for easier downstream analysis and visualization. Few species assignments were made, both because it is often not possible to make unambiguous species assignments from subsegments of the 16S gene, and because many environmental bacteria are not represented in the reference database.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** `seqtab.nochim`, `taxa` and `metadata_df`.
 
@@ -946,8 +916,7 @@ ps <- readRDS("16S_phyloseq_raw.rds")
 
 First inspect our controls. A blank is used to detect possible contamination; a positive control helps assess whether the workflow recovers expected organisms. We do not know from these data alone whether every sequence in the blank is a contaminant in other samples.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The combined phyloseq object.
 
@@ -971,8 +940,7 @@ tax_table(ps)[blank.asvs, , drop = FALSE]
 
 **Stop and think:** Would you remove all ASVs detected in the blank? What would you need to know about the positive control to assess whether it worked as expected?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 **Negative control**
 
@@ -996,8 +964,7 @@ Simply obtaining a large number of sequencing reads from a positive control does
 
 Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The combined phyloseq object.
 
@@ -1022,8 +989,7 @@ saveRDS(ps.rare, "My_16S_phyloseq_clean.rds")
 
 Rarefaction randomly subsamples reads without replacement to a common depth. It discards information but illustrates diversity at comparable sampling effort. It is not required for every analysis. Which sample loses most reads? Which might lose rare ASVs?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Rarefaction discards more reads from larger libraries, and rare ASVs may disappear by chance. Compare the sample counts above to identify which sample loses the most reads.
 :::
@@ -1040,8 +1006,7 @@ Rarefaction discards more reads from larger libraries, and rare ASVs may disappe
 
 Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
 
-::: {.callout-note collapse="true"}
-## Understanding this code
+::: {.callout-note collapse="true" title="Understanding this code"}
 
 **Input:** The environmental and rarefied phyloseq objects.
 
@@ -1128,13 +1093,12 @@ plot_bar(ps.phylum.rel, fill = "Phylum") +
 
 Explore `My_16S_phyloseq_environment.rds` in the Shiny application introduced by your demonstrator. Use the rarefied file for comparing observed diversity at a common depth. Which marker would you choose for animal diet (COI or another animal marker), eukaryotic plankton (18S), or bacterial communities (16S)? Why would no single marker capture all biodiversity?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Observed richness counts detected ASVs; Shannon also reflects evenness. Nearby points in the ordination indicate more similar communities according to the chosen distance. Differences may arise from ecology or sampling and processing, and the limited replication prevents causal conclusions. Marker choice depends on the target organisms; no one marker captures all biodiversity.
 :::
 
-### Part III: Optional metagenomic data analysis — Tara Oceans
+### Part III: Optional metagenomic data analysis (Tara Oceans)
 
 If you have time or would like to explore shotgun metagenomics, try this optional activity. Allow about 20–25 minutes. Work in pairs if you wish. No additional R code is required: use the results already generated by MGnify.
 
@@ -1159,7 +1123,7 @@ We will compare four shotgun DNA metagenomic assembly analyses, all processed us
 
 Check the Overview and Quality Control sections. Record available sample metadata and assembly statistics. Why is it sensible to use the same pipeline version? Note missing metadata rather than guessing.
 
-#### Step 17: Investigation 1 — Red Sea versus Arabian Sea (A versus B)
+#### Step 17: Investigation 1: Red Sea versus Arabian Sea (A versus B)
 
 **Question:** How might geographical and environmental differences influence marine microbial communities and their functional potential?
 
@@ -1169,13 +1133,12 @@ Both samples were collected at 5 m using a pump and the same size fraction (0.22
 2.  Open Functional Analysis for both. Use the same available annotation system (e.g. GO Slim or InterPro). Look for annotations relevant to transport, environmental stress, nutrient acquisition or energy metabolism.
 3.  Choose two comparable terms and record their names, identifiers and relative representation if available. Explain whether your observations support your predictions.
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Microbial communities may differ between regions because of temperature, salinity, nutrients or other environmental factors. Matching depth and size fraction helps make the samples more comparable, but geographical location and sampling date differ. These are possible explanations, not measured environmental differences or confirmed results.
 :::
 
-#### Step 18: Investigation 2 — Surface versus deep seawater (C versus D)
+#### Step 18: Investigation 2: Surface versus deep seawater (C versus D)
 
 **Question:** How does ocean depth relate to microbial community composition and functional potential?
 
@@ -1187,8 +1150,7 @@ Before looking at the results, predict how light availability, pressure, organic
 2.  Compare the functional profiles using the same annotation system. Look for photosynthesis/light harvesting, organic matter degradation, carbon fixation or nitrogen metabolism.
 3.  Identify one shared functional annotation and one difference if available. Can different organisms potentially perform similar functions?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Light is unavailable for photosynthesis at 1,000 m, while it is generally available at 5 m. Deep-water microbes may use sinking organic matter or chemical energy. Different taxa can share biological functions, a concept known as functional redundancy. A shared annotation does not establish equal process rates or ecosystem resilience.
 :::
@@ -1206,8 +1168,7 @@ Use relative representation where available. If comparing annotation counts, div
 
 Which predictions were supported? Identify an unexpected observation and consider an explanation. Why is it useful to compare samples from the same depth when exploring geographical differences, and samples from the same station when exploring depth? Do two individual samples establish a general ecological effect?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 Matching depth and size fraction in the first comparison, and station, sampling date and size fraction in the second, helps reduce some sources of variation. Neither comparison establishes causation or provides independent biological replication. Differences in collection method, sequencing effort, assembly quality and unmeasured environmental variables could influence the results.
 :::
@@ -1218,8 +1179,7 @@ If you detect genes associated with photosynthesis in deep seawater, does that e
 
 Think back to a question that interests you in Conservation Science, Marine Ecology or Animal Behaviour. What might you sample, which molecular approach might you use, and what could the results tell you?
 
-::: {.callout-tip collapse="true"}
-## Suggested answer
+::: {.callout-tip collapse="true" title="Suggested answer"}
 
 DNA reveals identity and functional potential, not necessarily current activity. DNA can persist or be transported on sinking particles. RNA, proteins and direct measurements can provide complementary evidence. Good ecological study design and independent biological replication remain important.
 :::
