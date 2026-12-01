@@ -16,6 +16,8 @@ format:
     toc-depth: 3
     number-sections: false
     code-tools: true
+    code-fold: true
+    code-summary: "Show R code"
     embed-resources: true
 ---
 
@@ -153,7 +155,7 @@ This workflow assumes that your sequencing data meets certain criteria:
 
 The required packages should already be available on the University Posit servers. The following chunk checks them and installs only those that are missing. If you are working on your own computer, installation may take a while. On a shared server, ask a demonstrator if installation fails; do not attempt a system-wide upgrade.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The list of required R packages.
@@ -196,7 +198,7 @@ message("All required analysis packages are available.")
 
 ##### Step 1B: Load packages
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Installed packages.
@@ -228,7 +230,7 @@ THREADS <- 2 # Shared Posit server: increase only if advised by a demonstrator
 
 Now we will create a metadata table that will help remind us of the information associated with each sample. In this case, we are creating it manually so you get to learn how to do this manually. However, you could equally import this information from a table that you have created elsewhere for your own needs (process not shown here).
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Seven sample IDs and their descriptions.
@@ -271,7 +273,7 @@ Now, we will identify and define the following path variable so that it points t
 
 In this example, we will use `./subsampled/16S` as the path of the folder where all of our 16S fastq files are.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The folder containing 16S files.
@@ -307,7 +309,7 @@ If the packages loaded successfully loaded and all your files are listed above, 
 
 Note here that we are only working with the 16S data. However, the way this code is written, would allow you to process data from multiple markers within the script.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The filenames listed in Step 3.
@@ -379,7 +381,7 @@ The three disagreements occur at positions 5, 11 and 38 of the aligned fragment.
 
 We start by visualizing the quality profiles of the forward reads for 4 of our samples. Feel free to adjust the range from 1-7 to see the other samples as well.:
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** `fnFs[1:4]`: the first four forward FASTQ file paths.
@@ -417,7 +419,7 @@ The forward reads seem to be of good quality. We will truncate the forward reads
 
 Now we visualize the quality profile of the reverse reads:
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** `fnRs[1:4]`: the first four reverse FASTQ file paths.
@@ -453,7 +455,7 @@ A1 is a negative control, so little or no target DNA is expected. A2 may have co
 
 Let's tell R to create a new directory called `filtered` and then add each filtered file into that directory.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Sample names and the original data folder.
@@ -475,7 +477,7 @@ names(filtRs) <- sample.names
 
 We’ll use standard filtering parameters: `maxN=0` (DADA2 requires no Ns), `truncQ=2`, `rm.phix=TRUE` and `maxEE=2`. The `maxEE` parameter sets the maximum number of “expected errors” allowed in a read, which is [a better filter than simply averaging quality scores](https://academic.oup.com/bioinformatics/article/31/21/3476/194979).
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Original FASTQ files, output paths and filtering settings.
@@ -512,7 +514,7 @@ Compare filtered / input for each sample, rather than absolute losses. Differenc
 
 The DADA2 algorithm depends on a parametric error model and every amplicon dataset has a slightly different error rate. The `learnErrors` of Dada2 learns the error model from the data and will help DADA2 to fits its method to your data.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Filtered forward and reverse FASTQ files.
@@ -535,7 +537,7 @@ system.time({
 
 Then we visualise the estimated error rates - the error rates for each possible base transition (A→C, A→G, …) are shown. Points are the observed error rates for each consensus quality score. The black line shows the estimated error rates after convergence of the machine-learning algorithm. The red line shows the error rates expected under the nominal definition of the Q-score if the illumina Q-scores were 100% correct.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The two fitted error models.
@@ -577,7 +579,7 @@ Observed error frequencies should generally decline as quality increases, and th
 
 We are now ready to apply the core sample inference algorithm to the filtered and trimmed sequence data.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Cleaned reads and the fitted error models.
@@ -596,7 +598,7 @@ dadaRs <- dada(filtRs, err=errR, multithread = THREADS)
 
 Let's inspect the returned `dada-class` object:
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Inferred sequence objects.
@@ -649,7 +651,7 @@ Remember the real 250 bp read pair shown before Step 5: although the overlap spa
 
 We now merge the forward and reverse reads together to obtain the full denoised sequences. Merging is performed by aligning the denoised forward reads with the reverse-complement of the corresponding denoised reverse reads, and then constructing the merged “contig” sequences. By default, merged sequences are only output if the forward and reverse reads overlap by at least 12 bases, and are identical to each other in the overlap region (but these conditions can be changed via function arguments).
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Inferred forward/reverse sequences and their paired filtered files.
@@ -687,7 +689,7 @@ Merging requires sufficient matching overlap. Reads that are too short after tri
 
 We can now construct an amplicon sequence variant table (ASV) table, a higher-resolution version of the OTU table produced by traditional methods.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Merged sequences from all samples.
@@ -721,7 +723,7 @@ table(nchar(getSequences(seqtab)))
 **Important:** Most merged sequences in this dataset are around 253 bp, as expected for the primer-trimmed V4 region. Correct merging reconstructs the original fragment; it does not add extra bases. Unexpected lengths may reflect non-specific amplification, residual technical sequences, biological length variation or artefacts. For this dataset we retain 250–260 bp. This is not a universal filter for all markers. What might an excessively narrow filter remove?
 :::
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The merged sequence table.
@@ -759,7 +761,7 @@ A narrow size filter can remove genuine marker variants with biological insertio
 
 In the context of DADA2, a chimera is an artifact sequence formed during PCR amplification when two different parent DNA fragments are combined into one hybrid sequence. This happens because the polymerase sometimes switches templates mid-extension, creating a sequence that doesn’t exist in nature but looks like a mix of two real sequences. They inflate diversity estimates by introducing false ASV and can mislead taxonomic assignment, since the hybrid may partially match two different taxa.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The length-filtered ASV count table.
@@ -800,7 +802,7 @@ ASVs count distinct sequences, while reads count their occurrences. Removing a f
 
 Let's see how many reads made it through each step in the pipeline so far. This allows us to identify any steps where there may have been significant read loss.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Counts collected from earlier stages.
@@ -841,7 +843,7 @@ Use the retention percentages printed above to identify the highest-retention sa
 
 We will assign taxonomy to the non-chimeric ASVs using the SILVA reference database (v138.2) formatted for DADA2. We have already downloaded this reference onto the servers so you do not need to re-download it right now. However, if you were running this tutorial on your own laptop (using R or RStudio on your laptop), make sure you have downloaded the reference file from <https://zenodo.org/records/14169026> and adjusted the paths below.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** Non-chimeric ASV sequences and SILVA reference files.
@@ -905,7 +907,7 @@ A short 16S region may be shared by multiple species, and reference databases do
 
 Now we will move on to creating a phyloseq object for easier downstream analysis and visualization. Few species assignments were made, both because it is often not possible to make unambiguous species assignments from subsegments of the 16S gene, and because many environmental bacteria are not represented in the reference database.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** `seqtab.nochim`, `taxa` and `metadata_df`.
@@ -944,7 +946,7 @@ ps <- readRDS("16S_phyloseq_raw.rds")
 
 First inspect our controls. A blank is used to detect possible contamination; a positive control helps assess whether the workflow recovers expected organisms. We do not know from these data alone whether every sequence in the blank is a contaminant in other samples.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The combined phyloseq object.
@@ -994,7 +996,7 @@ Simply obtaining a large number of sequencing reads from a positive control does
 
 Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The combined phyloseq object.
@@ -1038,7 +1040,7 @@ Rarefaction discards more reads from larger libraries, and rare ASVs may disappe
 
 Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
 
-::: callout-note
+::: {.callout-note collapse="true"}
 ## Understanding this code
 
 **Input:** The environmental and rarefied phyloseq objects.
