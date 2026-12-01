@@ -75,6 +75,60 @@ The aim is to understand what each stage of the analysis achieves, why it is nec
 
 ### Part I: From DNA sequences to biodiversity
 
+#### Your roadmap: from FASTQ files to biological evidence
+
+| Steps | What we are doing | What we get |
+|---|---|---|
+| 1–4 | Get ready | Tools, sample information and paired FASTQ file paths |
+| 5–6 | Check and clean reads | Quality plots and filtered FASTQ files |
+| 7–8 | Distinguish errors from biological variation | Error models and inferred sequence variants |
+| 9–12 | Reconstruct and check sequences | Merged, length-filtered, non-chimeric ASV count table |
+| 13 | Identify organisms | Taxonomic assignments |
+| 14–15 | Explore biodiversity | Combined phyloseq datasets and ecological plots |
+
+#### Reading R code — a few things to know
+
+You do not need to understand every line of R to follow this practical. Focus on what information goes into each step, what happens to it, and what the result means.
+
+For example, `result <- mean(c(10, 20, 30))` asks R to calculate the mean of three numbers and store it under the name `result`. Typing `result` displays 20.
+
+| R notation | Meaning |
+|---|---|
+| `<-` | Store a value or result under a name |
+| `mean(...)` | Call a function (a ready-made task) with inputs inside parentheses |
+| `#` | A comment for humans; R ignores it |
+| `c(10, 20, 30)` | Combine values |
+| `[1:4]` | Select items 1 to 4 |
+| `library()` | Load a package of tools |
+| `head()` | Display the first few entries |
+
+Objects created by one code chunk are often used by the next. Run chunks in order. Some commands store results without printing anything; silence is not necessarily an error. Look in the Environment pane for named objects. If a command reports an error, check that earlier chunks have completed before continuing.
+
+#### What is a FASTQ file?
+
+A sequencing read is a string of DNA bases reported by a sequencer. A FASTQ file contains many reads, each represented by four lines. For example (a short invented read):
+
+```text
+@Read_001
+ACGTGCTAACGT
++
+IIIIIHHGFFED
+```
+
+Line 1 identifies the read; line 2 is its DNA sequence; line 3 is a separator; line 4 encodes one quality score per base as a character. Higher Phred quality scores mean a lower estimated probability of a wrong base call. A `.fastq.gz` file is simply a compressed FASTQ file.
+
+In paired-end sequencing, R1 and R2 read opposite ends of the same amplified DNA fragment. R2 is read in the opposite orientation; DADA2 reverse-complements it before merging. Our seven samples each have two files, giving 14 FASTQ files for 16S. The primers have already been removed.
+
+```text
+Original fragment:  |--------------------------|
+R1:                 >>>>>>>>>>>>>>>>>>
+R2:                         <<<<<<<<<<<<<<<<<<<<
+                            overlap
+Merged sequence:    |--------------------------|
+```
+
+The overlap lets us reconstruct the marker sequence rather than treating the two ends as independent organisms. This sketch is not to scale.
+
 ### Starting point
 
 This workflow assumes that your sequencing data meets certain criteria:
@@ -98,6 +152,18 @@ This workflow assumes that your sequencing data meets certain criteria:
 ##### Step 1A: Check and install packages
 
 The required packages should already be available on the University Posit servers. The following chunk checks them and installs only those that are missing. If you are working on your own computer, installation may take a while. On a shared server, ask a demonstrator if installation fails; do not attempt a system-wide upgrade.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The list of required R packages.
+
+**What R does:** Checks whether each package is installed and installs missing packages if possible.
+
+**Output:** A message confirming availability.
+
+**What to look for:** Wait for completion; ask a demonstrator if installation fails.
+:::
 
 ```{r check_packages}
 cran_packages <- c("tidyverse", "tibble", "ggplot2", "ggrepel")
@@ -130,6 +196,18 @@ message("All required analysis packages are available.")
 
 ##### Step 1B: Load packages
 
+::: callout-note
+## Understanding this code
+
+**Input:** Installed packages.
+
+**What R does:** Loads the analysis tools and sets the random seed and thread limit.
+
+**Output:** Tools available for later chunks.
+
+**What to look for:** Package startup messages are normal.
+:::
+
 ```{r libraries}
 library(dada2)
 library(phyloseq)
@@ -150,6 +228,18 @@ THREADS <- 2 # Shared Posit server: increase only if advised by a demonstrator
 
 Now we will create a metadata table that will help remind us of the information associated with each sample. In this case, we are creating it manually so you get to learn how to do this manually. However, you could equally import this information from a table that you have created elsewhere for your own needs (process not shown here).
 
+::: callout-note
+## Understanding this code
+
+**Input:** Seven sample IDs and their descriptions.
+
+**What R does:** Builds a table linking file identifiers to sample types and labels.
+
+**Output:** `metadata_df`, used later to connect sequences to samples.
+
+**What to look for:** A1 is the blank; POS is the positive control.
+:::
+
 ```{r metadata}
 metadata <- tibble::tribble(
   ~SampleID, ~Alias, ~Type,
@@ -165,6 +255,7 @@ metadata <- tibble::tribble(
 # Convert to data.frame and set row names = SampleID
 metadata_df <- as.data.frame(metadata)
 rownames(metadata_df) <- metadata_df$SampleID
+metadata_df
 
 ```
 
@@ -179,6 +270,18 @@ rownames(metadata_df) <- metadata_df$SampleID
 Now, we will identify and define the following path variable so that it points to the directory in which all your FASTQ files are stored. Please edit the path variable as needed to point to your own data location. Then you should see a list of all the files within that directory. You are looking to confirm that all your FASTQ files are present before proceeding.
 
 In this example, we will use `./subsampled/16S` as the path of the folder where all of our 16S fastq files are.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The folder containing 16S files.
+
+**What R does:** Checks that the folder exists and lists its contents.
+
+**Output:** File names printed in the Console.
+
+**What to look for:** Expect seven R1 and seven R2 files.
+:::
 
 ```{r set_path_to_data}
 # >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -195,14 +298,26 @@ list.files(path)
 #### Step 4: Read FASTQ Files
 
 ::: callout-note
-**What:** Load forward (R1) and reverse (R2) reads and extract sample names.\
+**What:** Identify forward (R1) and reverse (R2) file paths and extract sample names.\
 **Why:** Paired-end reads improve accuracy by sequencing both ends of the DNA fragment.\
 **Key term:** *Paired-end sequencing* = reading both ends of a DNA fragment for better assembly.
 :::
 
-If the packages loaded successfully loaded and all your files are listed above, you are ready to go through the DADA2 pipeline. Now The code will then read in all the R1 FASTQ files, identify their paired R2 files, and parse out the Sample ID and Marker information from the file names using a regular expression.
+If the packages loaded successfully loaded and all your files are listed above, you are ready to go through the DADA2 pipeline. The code identifies the R1 FASTQ filenames, pairs them with R2 filenames, and extracts the Sample ID and Marker information from the names.
 
 Note here that we are only working with the 16S data. However, the way this code is written, would allow you to process data from multiple markers within the script.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The filenames listed in Step 3.
+
+**What R does:** Sorts and pairs R1/R2 file paths, extracts sample IDs and checks that they match metadata. This does not yet read the DNA bases.
+
+**Output:** `fnFs`, `fnRs`, `sample.names` and `marker.names`.
+
+**What to look for:** No error is expected; these names are reused in later steps.
+:::
 
 ```{r extract_sample_names}
 # Forward and reverse fastq filenames have format: 11788_A1_16s_S194_R1.fastq.gz and 11788_A1_16s_S194_R2.fastq.gz
@@ -217,6 +332,20 @@ sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 2)
 stopifnot(!anyDuplicated(sample.names), setequal(sample.names, metadata_df$SampleID))
 ```
 
+#### A quick look inside a real FASTQ file
+
+The following small chunk displays just the first read from the first forward file. It does not modify the file or run the DADA2 analysis.
+
+```{r inspect_fastq_record}
+local({
+  con <- gzfile(fnFs[1], open = "rt")
+  on.exit(close(con))
+  cat(readLines(con, n = 4), sep = "\n")
+})
+```
+
+Can you identify the read name, DNA sequence, separator and quality characters? The DNA and quality lines should contain the same number of characters. The next step turns these quality characters into a plot across many reads.
+
 #### Step 5: Check Read Quality
 
 ::: callout-note
@@ -226,6 +355,29 @@ stopifnot(!anyDuplicated(sample.names), setequal(sample.names, metadata_df$Sampl
 :::
 
 We start by visualizing the quality profiles of the forward reads for 4 of our samples. Feel free to adjust the range from 1-7 to see the other samples as well.:
+
+::: callout-note
+## Understanding this code
+
+**Input:** `fnFs[1:4]`: the first four forward FASTQ file paths.
+
+**What R does:** Reads quality scores and summarises them at every base position.
+
+**Output:** Four quality profiles.
+
+**What to look for:** Look for declining scores towards the end. Each panel is one sample.
+:::
+
+**How to read these plots:** The x-axis is the position along a read, not the number of reads or organisms. The y-axis is the Phred quality score. The grey shading shows how frequently scores occur at each position; the green line is the mean and orange lines show quartiles. The red line shows the scaled fraction of reads extending to each position, not an error rate.
+
+| Phred score | Estimated chance of an incorrect base |
+|---|---|
+| Q10 | 1 in 10 |
+| Q20 | 1 in 100 |
+| Q30 | 1 in 1,000 |
+| Q40 | 1 in 10,000 |
+
+For example, Q30 is not 30% accuracy: it corresponds to about 99.9% estimated accuracy for a single base. A high-quality read can still contain an error.
 
 ```{r check_quality_profile}
 # Hide plotting warnings without changing the parallel backend.
@@ -241,6 +393,18 @@ The forward reads seem to be of good quality. We will truncate the forward reads
 :::
 
 Now we visualize the quality profile of the reverse reads:
+
+::: callout-note
+## Understanding this code
+
+**Input:** `fnRs[1:4]`: the first four reverse FASTQ file paths.
+
+**What R does:** Repeats the quality assessment for the opposite ends of the fragments.
+
+**Output:** Four reverse-read quality profiles.
+
+**What to look for:** Compare them with the forward profiles. Lower scores near the ends may motivate trimming.
+:::
 
 ```{r paths}
 suppressWarnings(print(plotQualityProfile(fnRs[1:4])))
@@ -266,6 +430,18 @@ A1 is a negative control, so little or no target DNA is expected. A2 may have co
 
 Let's tell R to create a new directory called `filtered` and then add each filtered file into that directory.
 
+::: callout-note
+## Understanding this code
+
+**Input:** Sample names and the original data folder.
+
+**What R does:** Constructs names for the cleaned forward and reverse files.
+
+**Output:** `filtFs` and `filtRs`, paths where cleaned files will be saved.
+
+**What to look for:** This prepares filenames; actual filtering happens in the next chunk.
+:::
+
 ```{r filter_params}
 # Place filtered files in filtered/ subdirectory
 filtFs <- file.path(path, "filtered", paste0(sample.names, "_F_filt.fastq.gz"))
@@ -275,6 +451,18 @@ names(filtRs) <- sample.names
 ```
 
 We’ll use standard filtering parameters: `maxN=0` (DADA2 requires no Ns), `truncQ=2`, `rm.phix=TRUE` and `maxEE=2`. The `maxEE` parameter sets the maximum number of “expected errors” allowed in a read, which is [a better filter than simply averaging quality scores](https://academic.oup.com/bioinformatics/article/31/21/3476/194979).
+
+::: callout-note
+## Understanding this code
+
+**Input:** Original FASTQ files, output paths and filtering settings.
+
+**What R does:** Truncates reads to the selected length and rejects pairs that fail the quality criteria.
+
+**Output:** Cleaned FASTQ files and `out`, a table of read counts.
+
+**What to look for:** Compare reads.in and reads.out for each sample; these are read-pair counts, not species counts.
+:::
 
 ```{r filter_and_trim}
 out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(250,250),
@@ -301,6 +489,20 @@ Compare filtered / input for each sample, rather than absolute losses. Differenc
 
 The DADA2 algorithm depends on a parametric error model and every amplicon dataset has a slightly different error rate. The `learnErrors` of Dada2 learns the error model from the data and will help DADA2 to fits its method to your data.
 
+::: callout-note
+## Understanding this code
+
+**Input:** Filtered forward and reverse FASTQ files.
+
+**What R does:** Estimates how often bases are misread at different quality scores, separately for each direction.
+
+**Output:** `errF` and `errR`, fitted error models.
+
+**What to look for:** This may take time; iteration messages are normal.
+:::
+
+Imagine three reads say ACGTACGT and one says ACGTTCGT. Is the A-to-T difference a genuine variant or a mistake? DADA2 uses the abundance of sequences and the estimated probability of errors to help decide; it does not simply discard every rare sequence.
+
 ```{r run_all}
 system.time({
   errF <- learnErrors(filtFs, multithread = THREADS)
@@ -309,6 +511,18 @@ system.time({
 ```
 
 Then we visualise the estimated error rates - the error rates for each possible base transition (A→C, A→G, …) are shown. Points are the observed error rates for each consensus quality score. The black line shows the estimated error rates after convergence of the machine-learning algorithm. The red line shows the error rates expected under the nominal definition of the Q-score if the illumina Q-scores were 100% correct.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The two fitted error models.
+
+**What R does:** Plots observed and fitted base-transition probabilities against quality scores.
+
+**Output:** A grid of 16 panels for each direction.
+
+**What to look for:** Focus on one off-diagonal panel, e.g. A to T. Its x-axis is quality score; its y-axis is error probability on a log scale. The points are observations, the black line is the fitted model, and the red line is the nominal expectation. Correct-call panels such as A to A represent correct calls, not substitution errors.
+:::
 
 ```{r plot_errors}
 # Hide plotting warnings; error learning itself remains unchanged.
@@ -340,12 +554,36 @@ Observed error frequencies should generally decline as quality increases, and th
 
 We are now ready to apply the core sample inference algorithm to the filtered and trimmed sequence data.
 
+::: callout-note
+## Understanding this code
+
+**Input:** Cleaned reads and the fitted error models.
+
+**What R does:** Groups identical reads and estimates which distinct sequences are supported beyond expected sequencing errors.
+
+**Output:** `dadaFs` and `dadaRs`, inferred sequences and counts for each direction.
+
+**What to look for:** These are intermediate variants, not final species counts.
+:::
+
 ```{r sample_inference}
 dadaFs <- dada(filtFs, err=errF, multithread = THREADS)
 dadaRs <- dada(filtRs, err=errR, multithread = THREADS)
 ```
 
 Let's inspect the returned `dada-class` object:
+
+::: callout-note
+## Understanding this code
+
+**Input:** Inferred sequence objects.
+
+**What R does:** Displays the fourth sample and summarises variant counts across samples.
+
+**Output:** A summary table of forward and reverse inferred variants.
+
+**What to look for:** Each count is a number of distinct inferred sequences, not the number of reads or species.
+:::
 
 ```{r inspect_dada}
 cat("Forward reads:", sample.names[4], "\n")
@@ -386,6 +624,18 @@ The blank has very few reads, so fewer unique sequences and inferred ASVs are pl
 
 We now merge the forward and reverse reads together to obtain the full denoised sequences. Merging is performed by aligning the denoised forward reads with the reverse-complement of the corresponding denoised reverse reads, and then constructing the merged “contig” sequences. By default, merged sequences are only output if the forward and reverse reads overlap by at least 12 bases, and are identical to each other in the overlap region (but these conditions can be changed via function arguments).
 
+::: callout-note
+## Understanding this code
+
+**Input:** Inferred forward/reverse sequences and their paired filtered files.
+
+**What R does:** Aligns corresponding denoised reads after reverse-complementing R2, and accepts matching overlaps.
+
+**Output:** `mergers`, containing reconstructed sequences and their counts.
+
+**What to look for:** The abundance column counts accepted read pairs represented by a sequence; rejected overlaps are not retained by default.
+:::
+
 ```{r merge_pairs}
 mergers <- mergePairs(dadaFs, filtFs, dadaRs, filtRs, verbose=TRUE)
 # Inspect the merger data.frame from the fourth sample
@@ -412,6 +662,28 @@ Merging requires sufficient matching overlap. Reads that are too short after tri
 
 We can now construct an amplicon sequence variant table (ASV) table, a higher-resolution version of the OTU table produced by traditional methods.
 
+::: callout-note
+## Understanding this code
+
+**Input:** Merged sequences from all samples.
+
+**What R does:** Builds a table with one row per sample and one column per distinct sequence; summarises sequence lengths.
+
+**Output:** `seqtab`, its dimensions and a length-frequency table.
+
+**What to look for:** The dimensions are samples and distinct sequences; the length table counts distinct variants of each length.
+:::
+
+For example, an invented ASV count table might look like this:
+
+| Sample | ASV 1 | ASV 2 | ASV 3 |
+|---|---:|---:|---:|
+| Mylor | 120 | 35 | 0 |
+| Falmouth | 25 | 180 | 42 |
+| Blank | 0 | 2 | 0 |
+
+Each cell counts reads assigned to that sequence in that sample. Actual column names are DNA sequences, not ASV numbers. A zero means no reads were assigned to that variant in that sample, not proof that the organism was absent.
+
 ```{r seq_table}
 seqtab <- makeSequenceTable(mergers)
 dim(seqtab)
@@ -422,6 +694,18 @@ table(nchar(getSequences(seqtab)))
 
 ::: callout-important
 **Important:** Most merged sequences in this dataset are around 253 bp, as expected for the primer-trimmed V4 region. Correct merging reconstructs the original fragment; it does not add extra bases. Unexpected lengths may reflect non-specific amplification, residual technical sequences, biological length variation or artefacts. For this dataset we retain 250–260 bp. This is not a universal filter for all markers. What might an excessively narrow filter remove?
+:::
+
+::: callout-note
+## Understanding this code
+
+**Input:** The merged sequence table.
+
+**What R does:** Keeps only variants between 250 and 260 bases for this dataset.
+
+**Output:** A length-filtered `seqtab`; the earlier table remains in `seqtab.merged`.
+
+**What to look for:** Check that the retained lengths are within the expected interval.
 :::
 
 ```{r trim_longones}
@@ -450,6 +734,20 @@ A narrow size filter can remove genuine marker variants with biological insertio
 
 In the context of DADA2, a chimera is an artifact sequence formed during PCR amplification when two different parent DNA fragments are combined into one hybrid sequence. This happens because the polymerase sometimes switches templates mid-extension, creating a sequence that doesn’t exist in nature but looks like a mix of two real sequences. They inflate diversity estimates by introducing false ASV and can mislead taxonomic assignment, since the hybrid may partially match two different taxa.
 
+::: callout-note
+## Understanding this code
+
+**Input:** The length-filtered ASV count table.
+
+**What R does:** Looks for sequences that can be explained as combinations of other sequences.
+
+**Output:** `seqtab.nochim` and the percentages of variants and reads removed.
+
+**What to look for:** Compare the two percentages; a rare artefact can be a distinct ASV but contribute very few reads.
+:::
+
+A simple invented chimera example: parent 1 = AAAACCCC; parent 2 = GGGGTTTT; possible hybrid = AAAATTTT. The example illustrates a template switch during PCR, not a real sequence from our samples.
+
 ```{r remove_chimeras}
 
 # Remove chimeras
@@ -476,6 +774,18 @@ ASVs count distinct sequences, while reads count their occurrences. Removing a f
 :::
 
 Let's see how many reads made it through each step in the pipeline so far. This allows us to identify any steps where there may have been significant read loss.
+
+::: callout-note
+## Understanding this code
+
+**Input:** Counts collected from earlier stages.
+
+**What R does:** Combines the counts into one table and calculates final retention percentages.
+
+**Output:** `track`, with a row per sample and a column per stage.
+
+**What to look for:** Read from left to right, remembering forward and reverse denoising are parallel. Compare percentages, not just absolute losses.
+:::
 
 ```{r track_reads}
 getN <- function(x) sum(getUniques(x))
@@ -505,6 +815,18 @@ Use the retention percentages printed above to identify the highest-retention sa
 :::
 
 We will assign taxonomy to the non-chimeric ASVs using the SILVA reference database (v138.2) formatted for DADA2. We have already downloaded this reference onto the servers so you do not need to re-download it right now. However, if you were running this tutorial on your own laptop (using R or RStudio on your laptop), make sure you have downloaded the reference file from <https://zenodo.org/records/14169026> and adjusted the paths below.
+
+::: callout-note
+## Understanding this code
+
+**Input:** Non-chimeric ASV sequences and SILVA reference files.
+
+**What R does:** Uses reference-based classification to assign taxonomic labels and attempts species matches.
+
+**Output:** `taxa`, a table linking each ASV to taxonomic ranks.
+
+**What to look for:** Each row is one ASV. NA means no assignment at that rank, not necessarily that the organism is absent. Names alone do not tell us abundance.
+:::
 
 ```{r assign_taxonomy}
 # SILVA 138.2
@@ -558,6 +880,18 @@ A short 16S region may be shared by multiple species, and reference databases do
 
 Now we will move on to creating a phyloseq object for easier downstream analysis and visualization. Few species assignments were made, both because it is often not possible to make unambiguous species assignments from subsegments of the 16S gene, and because many environmental bacteria are not represented in the reference database.
 
+::: callout-note
+## Understanding this code
+
+**Input:** `seqtab.nochim`, `taxa` and `metadata_df`.
+
+**What R does:** Combines sequence counts, taxonomic labels and sample information into one linked object.
+
+**Output:** `ps`, containing seven samples, including controls.
+
+**What to look for:** Check that sample names match the metadata.
+:::
+
 ```{r phyloseq_object}
 # Create phyloseq object with metadata
 ps <- phyloseq(
@@ -584,6 +918,18 @@ ps <- readRDS("16S_phyloseq_raw.rds")
 ```
 
 First inspect our controls. A blank is used to detect possible contamination; a positive control helps assess whether the workflow recovers expected organisms. We do not know from these data alone whether every sequence in the blank is a contaminant in other samples.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The combined phyloseq object.
+
+**What R does:** Identifies controls and lists ASVs detected in the blank, their counts and taxonomic labels.
+
+**Output:** Control read totals and tables of blank-associated variants.
+
+**What to look for:** A sequence in the blank is a warning to investigate, not an instruction to remove it everywhere.
+:::
 
 ```{r inspect_controls}
 ps.controls <- subset_samples(ps, Type %in% c("eDNA_blank", "positive_control"))
@@ -623,6 +969,18 @@ Simply obtaining a large number of sequencing reads from a positive control does
 
 Now exclude both controls from ecological comparisons, but retain the original object. This is not a statistical contamination correction. Chloroplasts and other detected sequences are retained here for exploration; for a specifically bacterial question consider appropriate taxonomic filtering.
 
+::: callout-note
+## Understanding this code
+
+**Input:** The combined phyloseq object.
+
+**What R does:** Excludes the controls from ecological comparisons, removes empty ASVs and subsamples the environmental libraries to a common read depth.
+
+**Output:** Three RDS files: raw, environmental and rarefied.
+
+**What to look for:** Five environmental samples remain; rarefied samples have equal totals. The raw object retains the controls.
+:::
+
 ```{r save_phyloseq}
 ps.environment <- subset_samples(ps, !Type %in% c("eDNA_blank", "positive_control"))
 ps.environment <- prune_taxa(taxa_sums(ps.environment) > 0, ps.environment)
@@ -654,6 +1012,28 @@ Rarefaction discards more reads from larger libraries, and rare ASVs may disappe
 :::
 
 Now, let's run some basic analyses and visualizations on our cleaned and rarified phyloseq object.
+
+::: callout-note
+## Understanding this code
+
+**Input:** The environmental and rarefied phyloseq objects.
+
+**What R does:** Calculates diversity and dissimilarity, then draws three ecological plots.
+
+**Output:** Richness/Shannon plots, a PCoA ordination and a phylum composition plot.
+
+**What to look for:** Use the figure guide below; interpret sample patterns rather than memorising plotting syntax.
+:::
+
+**Figure guide**
+
+| Figure | How to read it |
+|---|---|
+| Alpha diversity | Each plotted point represents one sample; the x-axis lists sample names and the y-axis gives Observed ASVs or Shannon diversity. Higher observed values mean more detected sequence variants, not necessarily more species. |
+| Beta diversity (PCoA) | Each point is a sample. Nearby points generally represent more similar communities according to Bray–Curtis dissimilarity. The axes are calculated coordinates, not measured environmental variables. |
+| Community composition | Each bar represents a sample; colours indicate phyla and segment heights show proportions of reads. Read proportions are not necessarily proportions of organisms. |
+
+For all plots, use the legend to identify colours. Similarity or differences in these few samples are exploratory, not evidence of a replicated treatment effect.
 
 ```{r basic_visualisation}
 #| fig-width: 10
